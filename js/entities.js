@@ -1,0 +1,89 @@
+window.CS = window.CS || {};
+
+CS.Entities = {
+  createPlayer(spawn) {
+    return {
+      x: spawn.x,
+      y: spawn.y,
+      w: 30,
+      h: 44,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: false,
+      coyoteTimer: 0,
+      jumpBuffer: 0,
+      animTime: 0,
+      squashX: 1,
+      squashY: 1,
+      shields: 3,
+      maxShields: 3,
+      invulnTimer: 0,
+      pulseCooldown: 0,
+      pulseMaxCooldown: 0.9,
+      surfaceKind: 'normal',
+      inStorm: false,
+      lastSafeX: spawn.x,
+      lastSafeY: spawn.y
+    };
+  },
+
+  createCompassState() {
+    return {
+      angle: 0,
+      angularVel: 0,
+      pulseSpinTimer: 0,
+      interference: 0,
+      targetLabel: 'SCANNING'
+    };
+  },
+
+  cloneLevel(template) {
+    return {
+      id: template.id,
+      title: template.title,
+      subtitle: template.subtitle,
+      worldWidth: template.worldWidth,
+      worldHeight: template.worldHeight,
+      spawn: { ...template.spawn },
+      parTime: template.parTime,
+      hints: (template.hints || []).map(h => ({ ...h })),
+      platforms: template.platforms.map(p => ({
+        ...p,
+        active: p.kind === 'bridge' ? Boolean(p.startActive) : true
+      })),
+      crystals: template.crystals.map((c, idx) => ({
+        id: idx,
+        x: c.x,
+        y: c.y,
+        r: 12,
+        collected: false,
+        bobPhase: idx * 0.85
+      })),
+      nodes: template.nodes.map(n => ({
+        ...n,
+        radius: 18,
+        energized: false,
+        chargeAnim: 0
+      })),
+      locks: template.locks.map(l => ({
+        ...l,
+        pinsEngaged: 0,
+        unlocked: false,
+        openProgress: 0,
+        pinAnims: new Array(l.pinsRequired).fill(0)
+      })),
+      storms: (template.storms || []).map(s => ({
+        ...s,
+        suppressedTimer: 0
+      })),
+      hazards: (template.hazards || []).map(h => ({ ...h })),
+      portal: {
+        ...template.portal,
+        w: 56,
+        h: 82,
+        unlocked: false
+      }
+    };
+  }
+};

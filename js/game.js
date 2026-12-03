@@ -1,0 +1,781 @@
+window.CS = window.CS || {};
+
+CS.Game = {
+  canvas: null,
+  ctx: null,
+  compassCanvas: null,
+  compassCtx: null,
+
+  mode: 'menu', // 'menu' | 'playing' | 'levelComplete' | 'gameOver' | 'victory'
+  currentLevelIndex: 0,
+  level: null,
+  player: null,
+  compass: null,
+  camera: { x: 0, y: 0 },
+
+  time: 0,
+  elapsedLevelTime: 0,
+  totalTime: 0,
+  carriedScore: 0,
+  levelScore: 0,
+  totalCrystalsCollected: 0,
+
+  pulses: [],
+  particles: [],
+  floatingTexts: [],
+
+  keys: {
+    left: false,
+    right: false,
+    jump: false
+  },
+
+  ui: {},
+  lastTimestamp: 0,
+
+  init() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.compassCanvas = document.getElementById('compassCanvas');
+    this.compassCtx = this.compassCanvas.getContext('2d');
+
+    this._cacheUI();
+    this._bindEvents();
+
+    // Load preview level behind start screen
+    this.loadLevel(0, false);
+    this.mode = 'menu';
+    this._syncScreens();
+
+    this.lastTimestamp = performance.now();
+    requestAnimationFrame(ts => this._loop(ts));
+  },
+
+  _cacheUI() {
+    this.ui = {
+      hudOverlay: document.getElementById('hudOverlay'),
+      hudLevelTitle: document.getElementById('hudLevelTitle'),
+      hudShields: document.getElementById('hudShields'),
+      hudPulseFill: document.getElementById('hudPulseFill'),
+      hudPulseState: document.getElementById('hudPulseState'),
+      hudCrystals: document.getElementById('hudCrystals'),
+      hudScore: document.getElementById('hudScore'),
+      hudCompassStatus: document.getElementById('hudCompassStatus'),
+      hudZoneBadge: document.getElementById('hudZoneBadge'),
+      hudLocks: document.getElementById('hudLocks'),
+      hudTime: document.getElementById('hudTime'),
+
+      startScreen: document.getElementById('startScreen'),
+      levelCompleteScreen: document.getElementById('levelCompleteScreen'),
+      gameOverScreen: document.getElementById('gameOverScreen'),
+      victoryScreen: document.getElementById('victoryScreen'),
+
+      completeTitle: document.getElementById('completeTitle'),
+      completeSubtitle: document.getElementById('completeSubtitle'),
+      completeScore: document.getElementById('completeScore'),
+      completeCrystals: document.getElementById('completeCrystals'),
+      completeTime: document.getElementById('completeTime'),
+      completeBonus: document.getElementById('completeBonus'),
+
+      gameOverReason: document.getElementById('gameOverReason'),
+      failSector: document.getElementById('failSector'),
+      failScore: document.getElementById('failScore'),
+      failCrystals: document.getElementById('failCrystals'),
+
+      victoryScore: document.getElementById('victoryScore'),
+      victoryCrystals: document.getElementById('victoryCrystals'),
+      victoryTime: document.getElementById('victoryTime'),
+
+      btnMute: document.getElementById('btnMute'),
+      btnRestartTop: document.getElementById('btnRestartTop'),
+      btnStartGame: document.getElementById('btnStartGame'),
+      btnStartLevel2: document.getElementById('btnStartLevel2'),
+      btnNextLevel: document.getElementById('btnNextLevel'),
+      btnReplayLevel: document.getElementById('btnReplayLevel'),
+      btnRetryLevel: document.getElementById('btnRetryLevel'),
+      btnReturnMenu: document.getElementById('btnReturnMenu'),
+      btnPlayAgain: document.getElementById('btnPlayAgain'),
+      btnVictoryMenu: document.getElementById('btnVictoryMenu')
+    };
+  },
+
+  _bindEvents() {
+    window.addEventListener('keydown', e => this._onKeyDown(e));
+    window.addEventListener('keyup', e => this._onKeyUp(e));
+
+    this.ui.btnMute.addEventListener('click', () => {
+      const enabled = CS.Audio.toggle();
+      this.ui.btnMute.textContent = enabled ? 'AUDIO: ON' : 'AUDIO: OFF';
+    });
+
+    this.ui.btnRestartTop.addEventListener('click', () => this.restartCurrentLevel());
+    this.ui.btnStartGame.addEventListener('click', () => this.startNewGame(0));
+    this.ui.btnStartLevel2.addEventListener('click', () => this.startNewGame(1));
+    this.ui.btnNextLevel.addEventListener('click', () => this.proceedNextLevel());
+    this.ui.btnReplayLevel.addEventListener('click', () => this.restartCurrentLevel());
+    this.ui.btnRetryLevel.addEventListener('click', () => this.restartCurrentLevel());
+    this.ui.btnReturnMenu.addEventListener('click', () => this.returnToMenu());
+    this.ui.btnPlayAgain.addEventListener('click', () => this.startNewGame(0));
+    this.ui.btnVictoryMenu.addEventListener('click', () => this.returnToMenu());
+  },
+
+  _onKeyDown(e) {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
+
+    CS.Audio.init();
+
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
+
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      if (!this.keys.jump && this.mode === 'playing' && this.player) {
+        this.player.jumpBuffer = 0.12;
+      }
+      this.keys.jump = true;
+    }
+
+    if (e.code === 'KeyE' && !e.repeat && this.mode === 'playing') {
+      this.triggerMagneticPulse();
+    }
+
+    if (e.code === 'KeyR' && !e.repeat) {
+      if (this.mode === 'playing' || this.mode === 'gameOver' || this.mode === 'levelComplete') {
+        this.restartCurrentLevel();
+      }
+    }
+  },
+
+  _onKeyUp(e) {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.keys.jump = false;
+  },
+
+  startNewGame(startIndex = 0) {
+    CS.Audio.init();
+    this.carriedScore = 0;
+    this.totalTime = 0;
+    this.totalCrystalsCollected = 0;
+    this.loadLevel(startIndex, true);
+  },
+
+  loadLevel(index, enterPlay = true) {
+    this.currentLevelIndex = index;
+    const template = CS.Levels[index];
+    this.level = CS.Entities.cloneLevel(template);
+    this.player = CS.Entities.createPlayer(this.level.spawn);
+    this.compass = CS.Entities.createCompassState();
+
+    this.camera.x = 0;
+    this.camera.y = 0;
+    this.elapsedLevelTime = 0;
+    this.levelScore = 0;
+    this.pulses = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.keys.left = false;
+    this.keys.right = false;
+    this.keys.jump = false;
+
+    this.ui.hudLevelTitle.textContent = this.level.title;
+
+    if (enterPlay) {
+      this.mode = 'playing';
+    }
+    this._syncScreens();
+    this._updateHUD();
+  },
+
+  restartCurrentLevel() {
+    this.loadLevel(this.currentLevelIndex, true);
+  },
+
+  proceedNextLevel() {
+    if (this.currentLevelIndex + 1 < CS.Levels.length) {
+      this.carriedScore += this.levelScore;
+      this.totalTime += this.elapsedLevelTime;
+      const collectedHere = this.level.crystals.filter(c => c.collected).length;
+      this.totalCrystalsCollected += collectedHere;
+      this.loadLevel(this.currentLevelIndex + 1, true);
+    }
+  },
+
+  returnToMenu() {
+    this.loadLevel(0, false);
+    this.mode = 'menu';
+    this._syncScreens();
+  },
+
+  _syncScreens() {
+    this.ui.startScreen.classList.toggle('hidden', this.mode !== 'menu');
+    this.ui.levelCompleteScreen.classList.toggle('hidden', this.mode !== 'levelComplete');
+    this.ui.gameOverScreen.classList.toggle('hidden', this.mode !== 'gameOver');
+    this.ui.victoryScreen.classList.toggle('hidden', this.mode !== 'victory');
+    this.ui.hudOverlay.classList.toggle('hidden', this.mode !== 'playing');
+  },
+
+  _loop(timestamp) {
+    const rawDt = (timestamp - this.lastTimestamp) / 1000;
+    this.lastTimestamp = timestamp;
+    const dt = Math.min(rawDt, 0.04); // Clamp dt to avoid tunneling on tab switch
+
+    this.time += dt;
+
+    if (this.mode === 'playing') {
+      this.elapsedLevelTime += dt;
+      this._update(dt);
+      this._updateHUD();
+    } else if (this.mode === 'menu') {
+      // Gently animate background camera on menu
+      this.camera.x = (Math.sin(this.time * 0.25) * 0.5 + 0.5) * 320;
+    }
+
+    CS.Renderer.render(this.ctx, {
+      level: this.level,
+      player: this.player,
+      camera: this.camera,
+      time: this.time,
+      pulses: this.pulses,
+      particles: this.particles,
+      floatingTexts: this.floatingTexts
+    });
+
+    if (this.mode === 'playing') {
+      CS.Renderer.renderCompass(this.compassCtx, this.compass, this.time);
+    }
+
+    requestAnimationFrame(ts => this._loop(ts));
+  },
+
+  _update(dt) {
+    const p = this.player;
+    const lvl = this.level;
+
+    // Timers
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.pulseCooldown > 0) p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
+    if (p.coyoteTimer > 0) p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+    if (p.jumpBuffer > 0) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+
+    p.squashX = CS.Utils.lerp(p.squashX, 1, dt * 12);
+    p.squashY = CS.Utils.lerp(p.squashY, 1, dt * 12);
+
+    // Update storm suppression timers & check storm overlap
+    p.inStorm = false;
+    let stormForceX = 0;
+    let stormForceY = 0;
+    for (const s of lvl.storms) {
+      if (s.suppressedTimer > 0) {
+        s.suppressedTimer = Math.max(0, s.suppressedTimer - dt);
+      }
+      if (CS.Utils.aabb(p, s)) {
+        p.inStorm = true;
+        if (s.suppressedTimer <= 0) {
+          stormForceX += s.forceX;
+          stormForceY += s.forceY;
+        }
+      }
+    }
+
+    // Surface friction parameters
+    const surface = p.onGround ? p.surfaceKind : 'air';
+    let maxSpeed = 310;
+    let accel = 2100;
+    let decel = 2200;
+    let jumpVel = -570;
+
+    if (surface === 'ice') {
+      maxSpeed = 395;
+      accel = 820;
+      decel = 135; // Low-friction slide
+    } else if (surface === 'drag') {
+      maxSpeed = 200;
+      accel = 2600;
+      decel = 3800; // Heavy magnetic drag
+      jumpVel = -535;
+    } else if (surface === 'air') {
+      accel = 1550;
+      decel = 280;
+    }
+
+    // Horizontal movement
+    const moveDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+    if (moveDir !== 0) {
+      p.facing = moveDir;
+      // Preserve overspeed on ice unless pushing opposite direction
+      if (Math.sign(p.vx) === moveDir && Math.abs(p.vx) > maxSpeed && surface === 'ice') {
+        p.vx = CS.Utils.approach(p.vx, moveDir * maxSpeed, 120 * dt);
+      } else {
+        p.vx = CS.Utils.approach(p.vx, moveDir * maxSpeed, accel * dt);
+      }
+      p.animTime += dt;
+    } else {
+      p.vx = CS.Utils.approach(p.vx, 0, decel * dt);
+    }
+
+    // Apply Declination Storm magnetic wind
+    if (stormForceX !== 0) {
+      p.vx = CS.Utils.clamp(p.vx + stormForceX * dt, -430, 430);
+    }
+
+    // Jump (with coyote time + jump buffer)
+    if (p.jumpBuffer > 0 && p.coyoteTimer > 0) {
+      p.vy = jumpVel;
+      p.onGround = false;
+      p.coyoteTimer = 0;
+      p.jumpBuffer = 0;
+      p.squashX = 0.82;
+      p.squashY = 1.22;
+      CS.Audio.playJump();
+      this._spawnBurst(p.x + p.w / 2, p.y + p.h, '#00f0ff', 7, 90);
+    }
+
+    // Gravity + vertical storm turbulence
+    const gravity = 1450;
+    p.vy += (gravity + stormForceY) * dt;
+    p.vy = Math.min(p.vy, 900);
+
+    // Gather solid colliders
+    const solids = [];
+    for (const plat of lvl.platforms) {
+      if (plat.active !== false) solids.push(plat);
+    }
+    for (const lock of lvl.locks) {
+      if (!lock.unlocked) solids.push(lock);
+    }
+
+    // Move & resolve X
+    p.x += p.vx * dt;
+    p.x = CS.Utils.clamp(p.x, 0, lvl.worldWidth - p.w);
+    for (const s of solids) {
+      if (CS.Utils.aabb(p, s)) {
+        if (p.vx > 0) {
+          p.x = s.x - p.w;
+          p.vx = 0;
+        } else if (p.vx < 0) {
+          p.x = s.x + s.w;
+          p.vx = 0;
+        }
+      }
+    }
+
+    // Move & resolve Y
+    const wasOnGround = p.onGround;
+    p.onGround = false;
+    p.y += p.vy * dt;
+
+    let landedPlatform = null;
+    for (const s of solids) {
+      if (CS.Utils.aabb(p, s)) {
+        if (p.vy > 0) {
+          p.y = s.y - p.h;
+          if (!wasOnGround && p.vy > 220) {
+            p.squashX = 1.2;
+            p.squashY = 0.82;
+            CS.Audio.playLand();
+          }
+          p.vy = 0;
+          p.onGround = true;
+          p.coyoteTimer = 0.11;
+          p.surfaceKind = s.kind || 'normal';
+          landedPlatform = s;
+        } else if (p.vy < 0) {
+          p.y = s.y + s.h;
+          p.vy = 0;
+        }
+      }
+    }
+
+    if (!p.onGround) {
+      p.surfaceKind = 'normal';
+    } else if (landedPlatform && landedPlatform.kind !== 'bridge') {
+      // Save safe checkpoint if comfortably away from hazards
+      const center = p.x + p.w / 2;
+      const nearEdge = center < landedPlatform.x + 16 || center > landedPlatform.x + landedPlatform.w - 16;
+      const nearHazard = lvl.hazards.some(h =>
+        Math.abs((h.x + h.w / 2) - center) < h.w / 2 + 28 && Math.abs(h.y - (p.y + p.h)) < 25
+      );
+      if (!nearEdge && !nearHazard) {
+        p.lastSafeX = p.x;
+        p.lastSafeY = p.y;
+      }
+    }
+
+    // Abyss fall check
+    if (p.y > lvl.worldHeight + 50) {
+      this._damagePlayer(1, true, 'Fell into unshielded solenoid abyss.');
+    }
+
+    // Hazard collisions
+    for (const h of lvl.hazards) {
+      const hurtBox = { x: h.x + 4, y: h.y + 4, w: h.w - 8, h: h.h - 4 };
+      if (CS.Utils.aabb(p, hurtBox)) {
+        this._damagePlayer(1, false, 'Shield breached by plasma discharge spikes.');
+      }
+    }
+
+    // Crystal collection
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+    for (const c of lvl.crystals) {
+      if (c.collected) continue;
+      if (CS.Utils.dist(pcx, pcy, c.x, c.y) <= c.r + 20) {
+        c.collected = true;
+        this.levelScore += 100;
+        p.pulseCooldown = 0; // Crystal recharges solenoid pulse!
+        CS.Audio.playCrystal();
+        this._spawnBurst(c.x, c.y, '#00f0ff', 14, 150);
+        this._addFloatingText(c.x, c.y - 12, '+100 CRYSTAL', '#7df9ff');
+      }
+    }
+
+    // Lock open animations
+    for (const lock of lvl.locks) {
+      if (lock.unlocked && lock.openProgress < 1) {
+        lock.openProgress = Math.min(1, lock.openProgress + dt * 2.6);
+      }
+    }
+
+    // Exit portal check
+    if (lvl.portal.unlocked && CS.Utils.aabb(p, lvl.portal)) {
+      this._completeLevel();
+      return;
+    }
+
+    // Update pulses, particles, floating texts
+    for (let i = this.pulses.length - 1; i >= 0; i--) {
+      const wave = this.pulses[i];
+      wave.radius += wave.speed * dt;
+      if (wave.radius >= wave.maxRadius) {
+        this.pulses.splice(i, 1);
+      }
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.96;
+      pt.vy *= 0.96;
+      pt.life -= dt;
+      if (pt.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 28 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    // Update Compass Needle
+    this._updateCompass(dt);
+
+    // Smooth camera tracking
+    const viewW = this.canvas.width;
+    const targetCamX = CS.Utils.clamp(pcx - viewW * 0.38, 0, Math.max(0, lvl.worldWidth - viewW));
+    this.camera.x = CS.Utils.lerp(this.camera.x, targetCamX, Math.min(1, dt * 7.5));
+  },
+
+  triggerMagneticPulse() {
+    const p = this.player;
+    if (!p || p.pulseCooldown > 0) return;
+
+    p.pulseCooldown = p.pulseMaxCooldown;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+    const pulseRange = 175;
+
+    this.pulses.push({
+      x: pcx,
+      y: pcy,
+      radius: 14,
+      maxRadius: pulseRange,
+      speed: 540
+    });
+
+    CS.Audio.playPulse();
+    this._spawnBurst(pcx, pcy, '#00f0ff', 18, 180);
+
+    // Compass physically reacts to the electromagnetic pulse
+    this.compass.pulseSpinTimer = 0.75;
+    this.compass.angularVel += 26;
+
+    // Suppress nearby declination storms
+    for (const s of this.level.storms) {
+      const closestX = CS.Utils.clamp(pcx, s.x, s.x + s.w);
+      const closestY = CS.Utils.clamp(pcy, s.y, s.y + s.h);
+      if (CS.Utils.dist(pcx, pcy, closestX, closestY) <= pulseRange) {
+        s.suppressedTimer = 2.4;
+        this._addFloatingText(pcx, p.y - 16, 'STORM SUPPRESSED', '#7df9ff');
+      }
+    }
+
+    // Energize nearby magnetic nodes
+    let activatedAny = false;
+    for (const node of this.level.nodes) {
+      if (node.energized) continue;
+      if (CS.Utils.dist(pcx, pcy, node.x, node.y) <= pulseRange) {
+        node.energized = true;
+        activatedAny = true;
+        this.levelScore += 150;
+        CS.Audio.playPinLock();
+        this._spawnBurst(node.x, node.y, '#10f5a0', 18, 170);
+        this._addFloatingText(node.x, node.y - 24, '+150 NODE CHARGED', '#10f5a0');
+
+        // Update linked Pin-Lock
+        if (node.lockId) {
+          const lock = this.level.locks.find(l => l.id === node.lockId);
+          if (lock) {
+            lock.pinsEngaged = this.level.nodes.filter(
+              n => n.lockId === lock.id && n.energized
+            ).length;
+
+            if (lock.pinsEngaged >= lock.pinsRequired && !lock.unlocked) {
+              lock.unlocked = true;
+              this.levelScore += 250;
+              CS.Audio.playGateOpen();
+              this._spawnBurst(lock.x + lock.w / 2, lock.y + lock.h / 2, '#10f5a0', 26, 200);
+              this._addFloatingText(lock.x + lock.w / 2, lock.y - 68, 'PIN-LOCK OPEN!', '#10f5a0');
+            }
+          }
+        }
+
+        // Activate linked Mag-Bridge
+        if (node.bridgeGroup) {
+          for (const plat of this.level.platforms) {
+            if (plat.bridgeGroup === node.bridgeGroup) {
+              plat.active = true;
+            }
+          }
+          CS.Audio.playGateOpen();
+          this._addFloatingText(node.x, node.y - 42, 'MAG-BRIDGE ONLINE', '#00f0ff');
+        }
+      }
+    }
+
+    if (activatedAny) {
+      const allLocksOpen = this.level.locks.every(l => l.unlocked);
+      if (allLocksOpen && !this.level.portal.unlocked) {
+        this.level.portal.unlocked = true;
+        this._addFloatingText(
+          this.level.portal.x + 28,
+          this.level.portal.y - 24,
+          'EXIT PORTAL ACTIVE!',
+          '#10f5a0'
+        );
+      }
+    }
+  },
+
+  _updateCompass(dt) {
+    const p = this.player;
+    const lvl = this.level;
+    const c = this.compass;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    // Pick target: nearest un-energized node, else Exit Portal
+    let targetX = lvl.portal.x + lvl.portal.w / 2;
+    let targetY = lvl.portal.y + lvl.portal.h / 2;
+    let label = 'EXIT PORTAL';
+
+    const pendingNodes = lvl.nodes.filter(n => !n.energized);
+    if (pendingNodes.length > 0) {
+      let bestDist = Infinity;
+      for (const n of pendingNodes) {
+        const d = CS.Utils.dist(pcx, pcy, n.x, n.y);
+        if (d < bestDist) {
+          bestDist = d;
+          targetX = n.x;
+          targetY = n.y;
+          label = n.label || 'MAG NODE';
+        }
+      }
+    }
+
+    c.targetLabel = label;
+
+    // Interference inside active declination storm
+    const activeStorm = p.inStorm && lvl.storms.some(s => CS.Utils.aabb(p, s) && s.suppressedTimer <= 0);
+    c.interference = CS.Utils.lerp(c.interference, activeStorm ? 1 : 0, dt * 8);
+
+    if (c.pulseSpinTimer > 0) {
+      c.pulseSpinTimer = Math.max(0, c.pulseSpinTimer - dt);
+    }
+
+    const desiredAngle = Math.atan2(targetY - pcy, targetX - pcx);
+    const jitter = c.interference * (Math.sin(this.time * 27) * 0.9 + Math.cos(this.time * 19) * 0.55);
+    const diff = CS.Utils.normalizeAngle(desiredAngle + jitter - c.angle);
+
+    // Damped spring needle physics
+    const stiffness = c.pulseSpinTimer > 0 ? 18 : 42;
+    const damping = c.pulseSpinTimer > 0 ? 3.4 : 7.5;
+    c.angularVel += (diff * stiffness - c.angularVel * damping) * dt;
+    c.angle = CS.Utils.normalizeAngle(c.angle + c.angularVel * dt);
+  },
+
+  _damagePlayer(amount, respawnToSafe, reason) {
+    const p = this.player;
+    if (p.invulnTimer > 0 && !respawnToSafe) return;
+
+    p.shields = Math.max(0, p.shields - amount);
+    p.invulnTimer = 1.4;
+    CS.Audio.playHit();
+    this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#ff3b6b', 20, 180);
+
+    if (p.shields <= 0) {
+      this._triggerGameOver(reason);
+      return;
+    }
+
+    if (respawnToSafe) {
+      p.x = p.lastSafeX;
+      p.y = p.lastSafeY - 6;
+      p.vx = 0;
+      p.vy = 0;
+      this._addFloatingText(p.x + p.w / 2, p.y - 12, 'SHIELD -1 // RECOVERED', '#ff6b8b');
+    } else {
+      p.vy = -340;
+      p.vx = -p.facing * 180;
+      this._addFloatingText(p.x + p.w / 2, p.y - 12, 'SHIELD -1', '#ff6b8b');
+    }
+  },
+
+  _completeLevel() {
+    CS.Audio.playVictory();
+    const collected = this.level.crystals.filter(c => c.collected).length;
+    const total = this.level.crystals.length;
+    const timeBonus = Math.max(0, Math.round((this.level.parTime - this.elapsedLevelTime) * 15));
+    const shieldBonus = this.player.shields * 100;
+    const totalBonus = timeBonus + shieldBonus;
+    this.levelScore += totalBonus;
+
+    if (this.currentLevelIndex + 1 < CS.Levels.length) {
+      this.mode = 'levelComplete';
+      this.ui.completeTitle.textContent = `SECTOR 0${this.level.id} CLEARED`;
+      this.ui.completeSubtitle.textContent = `${this.level.subtitle} — Complete!`;
+      this.ui.completeScore.textContent = String(this.carriedScore + this.levelScore);
+      this.ui.completeCrystals.textContent = `${collected} / ${total}`;
+      this.ui.completeTime.textContent = CS.Utils.formatTime(this.elapsedLevelTime);
+      this.ui.completeBonus.textContent = `+${totalBonus}`;
+    } else {
+      this.mode = 'victory';
+      const finalScore = this.carriedScore + this.levelScore;
+      const finalCrystals = this.totalCrystalsCollected + collected;
+      const finalTime = this.totalTime + this.elapsedLevelTime;
+      this.ui.victoryScore.textContent = String(finalScore);
+      this.ui.victoryCrystals.textContent = String(finalCrystals);
+      this.ui.victoryTime.textContent = CS.Utils.formatTime(finalTime);
+    }
+
+    this._syncScreens();
+  },
+
+  _triggerGameOver(reason) {
+    this.mode = 'gameOver';
+    const collected = this.level.crystals.filter(c => c.collected).length;
+    this.ui.gameOverReason.textContent = reason;
+    this.ui.failSector.textContent = `0${this.level.id}`;
+    this.ui.failScore.textContent = String(this.carriedScore + this.levelScore);
+    this.ui.failCrystals.textContent = `${collected} / ${this.level.crystals.length}`;
+    this._syncScreens();
+  },
+
+  _updateHUD() {
+    const p = this.player;
+    const lvl = this.level;
+    if (!p || !lvl) return;
+
+    // Shields
+    const pips = this.ui.hudShields.children;
+    for (let i = 0; i < pips.length; i++) {
+      pips[i].className = 'pip';
+      if (i < p.shields) {
+        pips[i].classList.add(p.shields === 1 ? 'danger' : 'active');
+      }
+    }
+
+    // Pulse bar
+    const readyPct = 1 - p.pulseCooldown / p.pulseMaxCooldown;
+    this.ui.hudPulseFill.style.width = `${Math.round(readyPct * 100)}%`;
+    this.ui.hudPulseState.textContent = p.pulseCooldown <= 0 ? 'READY' : `${p.pulseCooldown.toFixed(1)}s`;
+    this.ui.hudPulseState.style.color = p.pulseCooldown <= 0 ? '#10f5a0' : '#ffb84d';
+
+    // Crystals & Score
+    const collected = lvl.crystals.filter(c => c.collected).length;
+    this.ui.hudCrystals.textContent = `${collected} / ${lvl.crystals.length}`;
+    this.ui.hudScore.textContent = String(this.carriedScore + this.levelScore).padStart(4, '0');
+
+    // Pin-locks & Time
+    const unlockedLocks = lvl.locks.filter(l => l.unlocked).length;
+    this.ui.hudLocks.textContent = `${unlockedLocks} / ${lvl.locks.length}`;
+    this.ui.hudTime.textContent = CS.Utils.formatTime(this.elapsedLevelTime);
+
+    // Compass Status & Active Zone Badge
+    if (this.compass.pulseSpinTimer > 0.1) {
+      this.ui.hudCompassStatus.textContent = 'PULSE SURGE!';
+      this.ui.hudCompassStatus.className = 'status-cyan';
+    } else if (this.compass.interference > 0.25) {
+      this.ui.hudCompassStatus.textContent = 'INTERFERENCE!';
+      this.ui.hudCompassStatus.className = 'status-crimson';
+    } else if (lvl.portal.unlocked) {
+      this.ui.hudCompassStatus.textContent = 'LOCK: EXIT';
+      this.ui.hudCompassStatus.className = 'status-emerald';
+    } else {
+      this.ui.hudCompassStatus.textContent = `-> ${this.compass.targetLabel}`;
+      this.ui.hudCompassStatus.className = 'status-gold';
+    }
+
+    const badge = this.ui.hudZoneBadge;
+    badge.className = 'hud-zone-badge';
+    if (p.inStorm) {
+      const suppressed = lvl.storms.some(s => CS.Utils.aabb(p, s) && s.suppressedTimer > 0);
+      badge.textContent = suppressed ? 'STORM SUPPRESSED' : 'DECLINATION STORM';
+      badge.classList.add(suppressed ? 'ice' : 'storm');
+    } else if (p.onGround && p.surfaceKind === 'ice') {
+      badge.textContent = 'LOW FRICTION (CRYO)';
+      badge.classList.add('ice');
+    } else if (p.onGround && p.surfaceKind === 'drag') {
+      badge.textContent = 'HIGH FRICTION (DRAG)';
+      badge.classList.add('drag');
+    } else {
+      badge.textContent = 'NOMINAL FIELD';
+    }
+  },
+
+  _spawnBurst(x, y, color, count, speed) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (0.3 + Math.random() * 0.7) * speed;
+      const life = 0.28 + Math.random() * 0.35;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 1.8 + Math.random() * 2.5,
+        color,
+        life,
+        maxLife: life
+      });
+    }
+  },
+
+  _addFloatingText(x, y, text, color) {
+    this.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.15,
+      maxLife: 1.15
+    });
+  }
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+  CS.Game.init();
+});
