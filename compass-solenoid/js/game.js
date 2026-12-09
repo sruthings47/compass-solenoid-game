@@ -400,23 +400,56 @@ CS.Game = {
       p.vx = CS.Utils.clamp(p.vx + stormForceX * dt, -430, 430);
     }
 
-    // Double Jump
-    if (
-      !p.isDashing &&
-      p.jumpBuffer > 0 &&
-      (p.coyoteTimer > 0 || p.jumpsUsed < p.maxJumps)
-    ) {
-      p.vy = jumpVel;
-      p.onGround = false;
-      p.coyoteTimer = 0;
-      p.jumpBuffer = 0;
-      p.jumpsUsed++;
+    // Wall Jump + Double Jump
+    if (!p.isDashing && p.jumpBuffer > 0) {
 
-      p.squashX = 0.82;
-      p.squashY = 1.22;
+      // Wall Jump
+      if (!p.onGround && p.touchingWall && p.wallSide !== 0) {
+        p.vx = -p.wallSide * p.wallJumpPush;
+        p.vy = -p.wallJumpLift;
+        p.facing = -p.wallSide;
 
-      CS.Audio.playJump();
-      this._spawnBurst(p.x + p.w / 2, p.y + p.h, '#00f0ff', 7, 90);
+        p.touchingWall = false;
+        p.wallSide = 0;
+        p.coyoteTimer = 0;
+        p.jumpBuffer = 0;
+        p.jumpsUsed = 1;
+
+        p.squashX = 0.82;
+        p.squashY = 1.22;
+
+        CS.Audio.playJump();
+        this._spawnBurst(
+          p.x + p.w / 2,
+          p.y + p.h / 2,
+          '#00f0ff',
+          12,
+          120
+        );
+
+      // Normal Jump + Double Jump
+      } else if (
+        p.coyoteTimer > 0 ||
+        p.jumpsUsed < p.maxJumps
+      ) {
+        p.vy = jumpVel;
+        p.onGround = false;
+        p.coyoteTimer = 0;
+        p.jumpBuffer = 0;
+        p.jumpsUsed++;
+
+        p.squashX = 0.82;
+        p.squashY = 1.22;
+
+        CS.Audio.playJump();
+        this._spawnBurst(
+          p.x + p.w / 2,
+          p.y + p.h,
+          '#00f0ff',
+          7,
+          90
+        );
+      }
     }
 
     // Gravity + vertical storm turbulence
@@ -483,6 +516,42 @@ CS.Game = {
         } else if (p.vy < 0) {
           p.y = s.y + s.h;
           p.vy = 0;
+        }
+      }
+    }
+
+    // Detect nearby vertical walls for wall jumping
+    p.touchingWall = false;
+    p.wallSide = 0;
+
+    if (!p.onGround && !p.isDashing) {
+      const wallProbe = 3;
+
+      const leftProbe = {
+        x: p.x - wallProbe,
+        y: p.y + 3,
+        w: wallProbe,
+        h: p.h - 6
+      };
+
+      const rightProbe = {
+        x: p.x + p.w,
+        y: p.y + 3,
+        w: wallProbe,
+        h: p.h - 6
+      };
+
+      for (const s of solids) {
+        if (CS.Utils.aabb(leftProbe, s)) {
+          p.touchingWall = true;
+          p.wallSide = -1;
+          break;
+        }
+
+        if (CS.Utils.aabb(rightProbe, s)) {
+          p.touchingWall = true;
+          p.wallSide = 1;
+          break;
         }
       }
     }
@@ -783,6 +852,8 @@ CS.Game = {
     p.invulnTimer = 1.4;
     p.isDashing = false;
     p.dashTimer = 0;
+    p.touchingWall = false;
+    p.wallSide = 0;
 
     CS.Audio.playHit();
 

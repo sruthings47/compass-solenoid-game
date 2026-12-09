@@ -26,6 +26,13 @@ CS.Entities = {
       dashSpeed: 620,
       isDashing: false,
 
+      // Wall jump ability
+      touchingWall: false,
+      wallSide: 0,
+      wallJumpTimer: 0,
+      wallJumpPush: 360,
+      wallJumpLift: 520,
+
       animTime: 0,
       squashX: 1,
       squashY: 1,
