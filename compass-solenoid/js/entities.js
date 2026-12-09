@@ -1,3 +1,4 @@
+
 window.CS = window.CS || {};
 
 CS.Entities = {
@@ -10,9 +11,21 @@ CS.Entities = {
       vx: 0,
       vy: 0,
       facing: 1,
+
       onGround: false,
       coyoteTimer: 0,
       jumpBuffer: 0,
+      jumpsUsed: 0,
+      maxJumps: 2,
+
+      // Dash ability
+      dashTimer: 0,
+      dashDuration: 0.16,
+      dashCooldown: 0,
+      dashMaxCooldown: 0.8,
+      dashSpeed: 620,
+      isDashing: false,
+
       animTime: 0,
       squashX: 1,
       squashY: 1,
