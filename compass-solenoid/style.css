@@ -1,0 +1,26 @@
+
+body {
+    margin: 0;
+    padding: 20px;
+    background: #101827;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    color: #38bdf8;
+}
+
+#game-container {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+canvas {
+    background: #ffffff;
+    border: 3px solid #38bdf8;
+    border-radius: 10px;
+    max-width: 100%;
+}
