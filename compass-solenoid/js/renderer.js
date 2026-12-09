@@ -1,3 +1,4 @@
+
 window.CS = window.CS || {};
 
 CS.Renderer = {
@@ -36,6 +37,10 @@ CS.Renderer = {
       this._drawHazards(ctx, level.hazards, time);
       this._drawLocks(ctx, level.locks, time);
       this._drawNodes(ctx, level.nodes, player, time);
+
+      // Phase 6: Magnetic Pull visual effects
+      this._drawMagneticPull(ctx, player, level.crystals, time);
+
       this._drawCrystals(ctx, level.crystals, time);
       this._drawPortal(ctx, level.portal, time);
       this._drawPulses(ctx, pulses);
@@ -48,7 +53,6 @@ CS.Renderer = {
   },
 
   _drawBackground(ctx, w, h, camera, time, level) {
-    // Deep sci-fi sky gradient
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, '#040814');
     sky.addColorStop(0.55, '#09142b');
@@ -56,7 +60,6 @@ CS.Renderer = {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
-    // Distant glowing magnetic aurora curves
     ctx.save();
     ctx.globalAlpha = 0.22;
     for (let band = 0; band < 3; band++) {
@@ -74,7 +77,6 @@ CS.Renderer = {
     }
     ctx.restore();
 
-    // Parallax Solenoid Pylons in background
     const pylonSpacing = 320;
     const parallaxX = camera.x * 0.28;
     const firstIdx = Math.floor(parallaxX / pylonSpacing) - 1;
@@ -88,7 +90,6 @@ CS.Renderer = {
       ctx.fillRect(px - 10, py + 26, 64, 10);
       ctx.fillRect(px - 6, py + 62, 56, 8);
 
-      // Solenoid coil rings on distant towers
       const pulse = 0.45 + 0.45 * Math.sin(time * 2.2 + i);
       ctx.fillStyle = level && level.id === 2
         ? `rgba(255, 59, 107, ${0.28 + pulse * 0.35})`
@@ -96,7 +97,6 @@ CS.Renderer = {
       ctx.fillRect(px + 10, py + 8, 24, 6);
     }
 
-    // Subtle parallax tech grid
     const gridSize = 64;
     const gxOff = -(camera.x * 0.45) % gridSize;
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.05)';
@@ -112,7 +112,6 @@ CS.Renderer = {
     }
     ctx.stroke();
 
-    // Drifting ambient flux motes
     for (const m of this.bgMotes) {
       const sx = ((m.x - camera.x * m.parallax + time * m.speed) % (w + 40) + (w + 40)) % (w + 40) - 20;
       const sy = (m.y + Math.sin(time * 1.4 + m.x) * 14 + h) % h;
@@ -181,7 +180,6 @@ CS.Renderer = {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Moving energy packet when energized
       if (node.energized) {
         const t = (time * 1.4) % 1;
         const px = CS.Utils.lerp(node.x, targetX, t);
@@ -207,21 +205,18 @@ CS.Renderer = {
 
       ctx.save();
       if (p.kind === 'ice') {
-        // Low-friction Cryo-Flux platform
         const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
         grad.addColorStop(0, '#0e4c6b');
         grad.addColorStop(1, '#082036');
         ctx.fillStyle = grad;
         ctx.fillRect(p.x, p.y, p.w, p.h);
 
-        // Glowing frosted top strip
         ctx.fillStyle = '#7df9ff';
         ctx.shadowColor = '#00f0ff';
         ctx.shadowBlur = 12;
         ctx.fillRect(p.x, p.y, p.w, 5);
         ctx.shadowBlur = 0;
 
-        // Animated sliding chevrons
         ctx.strokeStyle = 'rgba(125, 249, 255, 0.45)';
         ctx.lineWidth = 2;
         const offset = (time * 55) % 28;
@@ -237,21 +232,18 @@ CS.Renderer = {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(p.x, p.y, p.w, p.h);
       } else if (p.kind === 'drag') {
-        // High-friction Eddy-Drag platform
         const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
         grad.addColorStop(0, '#3d2210');
         grad.addColorStop(1, '#1a0e07');
         ctx.fillStyle = grad;
         ctx.fillRect(p.x, p.y, p.w, p.h);
 
-        // Copper coil top strip
         ctx.fillStyle = '#ffb84d';
         ctx.shadowColor = '#ff8c24';
         ctx.shadowBlur = 10;
         ctx.fillRect(p.x, p.y, p.w, 5);
         ctx.shadowBlur = 0;
 
-        // Heavy coil bars
         ctx.fillStyle = 'rgba(255, 184, 77, 0.32)';
         for (let sx = p.x + 8; sx < p.x + p.w - 10; sx += 18) {
           ctx.fillRect(sx, p.y + 8, 8, Math.min(10, p.h - 10));
@@ -261,18 +253,15 @@ CS.Renderer = {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(p.x, p.y, p.w, p.h);
       } else {
-        // Standard sci-fi alloy platform
         const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
         grad.addColorStop(0, '#162542');
         grad.addColorStop(1, '#0b1326');
         ctx.fillStyle = grad;
         ctx.fillRect(p.x, p.y, p.w, p.h);
 
-        // Top cyan trim
         ctx.fillStyle = '#00d2ff';
         ctx.fillRect(p.x, p.y, p.w, 3);
 
-        // Subtle tech panel lines
         ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
         ctx.lineWidth = 1;
         ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
@@ -322,7 +311,6 @@ CS.Renderer = {
       const suppressed = s.suppressedTimer > 0;
       ctx.save();
 
-      // Storm field volume
       const grad = ctx.createRadialGradient(
         s.x + s.w / 2,
         s.y + s.h / 2,
@@ -342,14 +330,12 @@ CS.Renderer = {
       ctx.fillStyle = grad;
       ctx.fillRect(s.x, s.y, s.w, s.h);
 
-      // Border frame
       ctx.strokeStyle = suppressed ? 'rgba(0, 240, 255, 0.45)' : 'rgba(255, 59, 107, 0.5)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([8, 6]);
       ctx.strokeRect(s.x, s.y, s.w, s.h);
       ctx.setLineDash([]);
 
-      // Wind streaks showing direction
       const dirX = Math.sign(s.forceX) || 1;
       ctx.strokeStyle = suppressed ? 'rgba(0, 240, 255, 0.25)' : 'rgba(255, 110, 150, 0.55)';
       ctx.lineWidth = 1.6;
@@ -365,7 +351,6 @@ CS.Renderer = {
         ctx.stroke();
       }
 
-      // Label
       ctx.font = '700 10px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = suppressed ? '#7df9ff' : '#ff85a6';
@@ -413,7 +398,6 @@ CS.Renderer = {
       const slideOffset = lock.openProgress * (lock.h - 14);
       const drawH = Math.max(12, lock.h - slideOffset);
 
-      // Gate housing & laser core
       if (!lock.unlocked || lock.openProgress < 0.98) {
         ctx.fillStyle = '#1c1229';
         ctx.fillRect(lock.x, lock.y, lock.w, drawH);
@@ -425,7 +409,6 @@ CS.Renderer = {
         ctx.lineWidth = 3;
         ctx.strokeRect(lock.x + 2, lock.y + 2, lock.w - 4, drawH - 4);
 
-        // Energy stripes
         ctx.fillStyle = lock.unlocked ? 'rgba(16,245,160,0.28)' : 'rgba(255,59,107,0.28)';
         for (let sy = lock.y + 10; sy < lock.y + drawH - 10; sy += 16) {
           ctx.fillRect(lock.x + 6, sy, lock.w - 12, 6);
@@ -433,7 +416,6 @@ CS.Renderer = {
         ctx.shadowBlur = 0;
       }
 
-      // Pin Tumbler Display beside gate top
       const pinBoxW = lock.pinsRequired * 18 + 10;
       const pinBoxX = lock.x + lock.w / 2 - pinBoxW / 2;
       const pinBoxY = lock.y - 36;
@@ -450,11 +432,9 @@ CS.Renderer = {
         const engaged = i < lock.pinsEngaged;
         const lift = engaged ? -5 : 0;
 
-        // Pin socket
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(px, pinBoxY + 6, 10, 16);
 
-        // Magnetic Pin Tumbler
         ctx.fillStyle = engaged ? '#10f5a0' : '#ff8c42';
         if (engaged) {
           ctx.shadowColor = '#10f5a0';
@@ -464,7 +444,6 @@ CS.Renderer = {
         ctx.shadowBlur = 0;
       }
 
-      // Label
       ctx.font = '700 10px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = lock.unlocked ? '#10f5a0' : '#ffd285';
@@ -484,7 +463,6 @@ CS.Renderer = {
       const d = CS.Utils.dist(player.x + player.w / 2, player.y + player.h / 2, node.x, node.y);
       const inRange = d <= 175 && !node.energized;
 
-      // Range ring when nearby
       if (inRange) {
         const ringR = 28 + Math.sin(time * 6) * 4;
         ctx.strokeStyle = 'rgba(0, 240, 255, 0.75)';
@@ -501,7 +479,6 @@ CS.Renderer = {
         ctx.fillText('PRESS [E]', node.x, node.y - 34);
       }
 
-      // Outer rotating solenoid coil
       ctx.translate(node.x, node.y);
       ctx.rotate(time * (node.energized ? 3.2 : 1.0));
       const color = node.energized ? '#10f5a0' : (node.bridgeGroup ? '#00f0ff' : '#ffb84d');
@@ -521,7 +498,6 @@ CS.Renderer = {
       ctx.closePath();
       ctx.stroke();
 
-      // Core
       ctx.fillStyle = node.energized ? '#10f5a0' : 'rgba(255, 184, 77, 0.45)';
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
@@ -529,7 +505,6 @@ CS.Renderer = {
 
       ctx.restore();
 
-      // Node tag
       ctx.save();
       ctx.font = '700 9px Consolas, monospace';
       ctx.textAlign = 'center';
@@ -537,6 +512,64 @@ CS.Renderer = {
       ctx.fillText(node.label || 'NODE', node.x, node.y + 30);
       ctx.restore();
     }
+  },
+
+  // Phase 6: Purple Magnetic Pull effect
+  _drawMagneticPull(ctx, player, crystals, time) {
+    if (!player || !player.isMagnetPulling) return;
+
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+
+    ctx.save();
+
+    for (const c of crystals) {
+      if (c.collected || !c.magnetized) continue;
+
+      const cx = c.x;
+      const cy = c.y;
+
+      // Purple attraction beam
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -time * 35;
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+
+      // Purple glow around the crystal
+      const glow = 0.6 + Math.sin(time * 12 + c.x) * 0.2;
+
+      ctx.globalAlpha = glow;
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 19 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Moving energy particle
+      const progress = (time * 1.8) % 1;
+      const particleX = cx + (px - cx) * progress;
+      const particleY = cy + (py - cy) * progress;
+
+      ctx.fillStyle = '#e9d5ff';
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(particleX, particleY, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
   },
 
   _drawCrystals(ctx, crystals, time) {
@@ -547,7 +580,6 @@ CS.Renderer = {
       ctx.save();
       ctx.translate(c.x, bobY);
 
-      // Halo
       const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
       halo.addColorStop(0, 'rgba(0, 240, 255, 0.55)');
       halo.addColorStop(1, 'rgba(0, 240, 255, 0)');
@@ -556,7 +588,6 @@ CS.Renderer = {
       ctx.arc(0, 0, 22, 0, Math.PI * 2);
       ctx.fill();
 
-      // Diamond crystal
       ctx.rotate(Math.sin(time * 2 + c.bobPhase) * 0.18);
       ctx.fillStyle = '#00f0ff';
       ctx.strokeStyle = '#ffffff';
@@ -573,7 +604,6 @@ CS.Renderer = {
       ctx.fill();
       ctx.stroke();
 
-      // Inner facet highlight
       ctx.fillStyle = '#b6fcff';
       ctx.beginPath();
       ctx.moveTo(0, -8);
@@ -592,7 +622,6 @@ CS.Renderer = {
     const cx = portal.x + portal.w / 2;
     const cy = portal.y + portal.h / 2;
 
-    // Frame
     ctx.strokeStyle = portal.unlocked ? '#10f5a0' : '#475569';
     ctx.lineWidth = 4;
     ctx.shadowColor = portal.unlocked ? '#10f5a0' : 'transparent';
@@ -611,7 +640,6 @@ CS.Renderer = {
       ctx.ellipse(cx, cy, 22, 34, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rotating ring
       ctx.strokeStyle = '#9cf8ff';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -632,7 +660,7 @@ CS.Renderer = {
 
   _drawPlayer(ctx, p, time) {
     if (p.invulnTimer > 0 && Math.floor(time * 16) % 2 === 0) {
-      return; // Blink when invulnerable
+      return;
     }
 
     ctx.save();
@@ -641,10 +669,8 @@ CS.Renderer = {
     ctx.translate(cx, by);
     ctx.scale(p.facing * p.squashX, p.squashY);
 
-    // Subtle ground glow
     const readyColor = p.pulseCooldown <= 0 ? '#00f0ff' : '#ffb84d';
 
-    // Magnetic Coil Backpack
     ctx.fillStyle = '#1e293b';
     ctx.strokeStyle = readyColor;
     ctx.lineWidth = 1.6;
@@ -652,7 +678,6 @@ CS.Renderer = {
     ctx.fill();
     ctx.stroke();
 
-    // Coil core indicator
     ctx.fillStyle = readyColor;
     ctx.shadowColor = readyColor;
     ctx.shadowBlur = p.pulseCooldown <= 0 ? 12 : 4;
@@ -661,7 +686,18 @@ CS.Renderer = {
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Legs (animated run cycle)
+    // Purple glow while Magnetic Pull is active
+    if (p.isMagnetPulling) {
+      ctx.strokeStyle = '#c084fc';
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -23, 23 + Math.sin(time * 10) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
     const speedRatio = Math.min(1, Math.abs(p.vx) / 260);
     const swing = p.onGround ? Math.sin(p.animTime * 16) * 6 * speedRatio : 4;
     ctx.strokeStyle = '#94a3b8';
@@ -674,7 +710,6 @@ CS.Renderer = {
     ctx.lineTo(5 + swing, -2);
     ctx.stroke();
 
-    // Torso armor
     const suitGrad = ctx.createLinearGradient(0, -34, 0, -10);
     suitGrad.addColorStop(0, '#2a4365');
     suitGrad.addColorStop(1, '#142238');
@@ -685,12 +720,10 @@ CS.Renderer = {
     ctx.fill();
     ctx.stroke();
 
-    // Helmet
     ctx.fillStyle = '#e2e8f0';
     this._roundRect(ctx, -9, -44, 19, 14, 6);
     ctx.fill();
 
-    // Glowing Visor
     ctx.fillStyle = '#00f0ff';
     ctx.shadowColor = '#00f0ff';
     ctx.shadowBlur = 10;
@@ -713,7 +746,6 @@ CS.Renderer = {
       ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Inner secondary wave
       if (wave.radius > 22) {
         ctx.strokeStyle = `rgba(16, 245, 160, ${alpha * 0.55})`;
         ctx.lineWidth = 2;
@@ -764,7 +796,6 @@ CS.Renderer = {
 
     ctx.clearRect(0, 0, w, h);
 
-    // Outer metallic ring
     ctx.save();
     ctx.fillStyle = '#071022';
     ctx.strokeStyle = compass.pulseSpinTimer > 0
@@ -776,7 +807,6 @@ CS.Renderer = {
     ctx.fill();
     ctx.stroke();
 
-    // Pulse shock ring inside compass
     if (compass.pulseSpinTimer > 0) {
       ctx.strokeStyle = `rgba(0, 240, 255, ${compass.pulseSpinTimer * 1.3})`;
       ctx.lineWidth = 2;
@@ -785,7 +815,6 @@ CS.Renderer = {
       ctx.stroke();
     }
 
-    // Degree tick marks
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const inner = i % 3 === 0 ? r - 7 : r - 4;
@@ -797,7 +826,6 @@ CS.Renderer = {
       ctx.stroke();
     }
 
-    // Interference arc in declination storms
     if (compass.interference > 0.15) {
       ctx.strokeStyle = 'rgba(255, 59, 107, 0.65)';
       ctx.lineWidth = 2;
@@ -806,11 +834,9 @@ CS.Renderer = {
       ctx.stroke();
     }
 
-    // Needle
     ctx.translate(cx, cy);
     ctx.rotate(compass.angle);
 
-    // North / Target pointer (Red/Gold)
     ctx.fillStyle = compass.pulseSpinTimer > 0 ? '#00f0ff' : '#ff4d6d';
     ctx.shadowColor = compass.pulseSpinTimer > 0 ? '#00f0ff' : '#ff4d6d';
     ctx.shadowBlur = 8;
@@ -821,7 +847,6 @@ CS.Renderer = {
     ctx.closePath();
     ctx.fill();
 
-    // South tail (Cyan/Silver)
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#94a3b8';
     ctx.beginPath();
@@ -831,7 +856,6 @@ CS.Renderer = {
     ctx.closePath();
     ctx.fill();
 
-    // Center pivot cap
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, 3.2, 0, Math.PI * 2);

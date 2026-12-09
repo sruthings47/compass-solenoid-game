@@ -33,6 +33,15 @@ CS.Entities = {
       wallJumpPush: 360,
       wallJumpLift: 520,
 
+      // Magnetic Pull ability
+      magnetPullTimer: 0,
+      magnetPullDuration: 0.8,
+      magnetPullCooldown: 0,
+      magnetPullMaxCooldown: 1.5,
+      magnetPullRange: 230,
+      magnetPullStrength: 620,
+      isMagnetPulling: false,
+
       animTime: 0,
       squashX: 1,
       squashY: 1,
@@ -67,25 +76,34 @@ CS.Entities = {
       worldHeight: template.worldHeight,
       spawn: { ...template.spawn },
       parTime: template.parTime,
+
       hints: (template.hints || []).map(h => ({ ...h })),
+
       platforms: template.platforms.map(p => ({
         ...p,
         active: p.kind === 'bridge' ? Boolean(p.startActive) : true
       })),
+
       crystals: template.crystals.map((c, idx) => ({
         id: idx,
         x: c.x,
         y: c.y,
         r: 12,
+        vx: 0,
+        vy: 0,
         collected: false,
+        magnetized: false,
+        pullGlow: 0,
         bobPhase: idx * 0.85
       })),
+
       nodes: template.nodes.map(n => ({
         ...n,
         radius: 18,
         energized: false,
         chargeAnim: 0
       })),
+
       locks: template.locks.map(l => ({
         ...l,
         pinsEngaged: 0,
@@ -93,11 +111,14 @@ CS.Entities = {
         openProgress: 0,
         pinAnims: new Array(l.pinsRequired).fill(0)
       })),
+
       storms: (template.storms || []).map(s => ({
         ...s,
         suppressedTimer: 0
       })),
+
       hazards: (template.hazards || []).map(h => ({ ...h })),
+
       portal: {
         ...template.portal,
         w: 56,

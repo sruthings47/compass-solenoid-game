@@ -162,6 +162,16 @@ CS.Game = {
       );
     }
 
+    // Magnetic Pull Ability - press Q
+    if (
+      e.code === 'KeyQ' &&
+      !e.repeat &&
+      this.mode === 'playing'
+    ) {
+      this.activateMagneticPull();
+    }
+
+    // Magnetic Pulse - press E
     if (e.code === 'KeyE' && !e.repeat && this.mode === 'playing') {
       this.triggerMagneticPulse();
     }
@@ -333,6 +343,17 @@ CS.Game = {
     }
 
     p.isDashing = p.dashTimer > 0;
+
+    // Magnetic Pull timers
+    if (p.magnetPullCooldown > 0) {
+      p.magnetPullCooldown = Math.max(0, p.magnetPullCooldown - dt);
+    }
+
+    if (p.magnetPullTimer > 0) {
+      p.magnetPullTimer = Math.max(0, p.magnetPullTimer - dt);
+    }
+
+    p.isMagnetPulling = p.magnetPullTimer > 0;
 
     p.squashX = CS.Utils.lerp(p.squashX, 1, dt * 12);
     p.squashY = CS.Utils.lerp(p.squashY, 1, dt * 12);
@@ -593,15 +614,59 @@ CS.Game = {
       }
     }
 
-    // Crystal collection
+    // Magnetic Pull: attract nearby crystals
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
 
     for (const c of lvl.crystals) {
       if (c.collected) continue;
 
+      const dx = pcx - c.x;
+      const dy = pcy - c.y;
+      const distance = Math.hypot(dx, dy);
+
+      c.magnetized = false;
+
+      if (p.isMagnetPulling && distance <= p.magnetPullRange && distance > 1) {
+        c.magnetized = true;
+
+        const pullX = dx / distance;
+        const pullY = dy / distance;
+
+        c.vx += pullX * p.magnetPullStrength * dt;
+        c.vy += pullY * p.magnetPullStrength * dt;
+
+        const maxCrystalSpeed = 520;
+        const speed = Math.hypot(c.vx, c.vy);
+
+        if (speed > maxCrystalSpeed) {
+          c.vx = (c.vx / speed) * maxCrystalSpeed;
+          c.vy = (c.vy / speed) * maxCrystalSpeed;
+        }
+      }
+
+      // Slowly stop crystal movement when pull is inactive
+      c.vx *= Math.pow(0.94, dt * 60);
+      c.vy *= Math.pow(0.94, dt * 60);
+
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+
+      c.pullGlow = CS.Utils.lerp(
+        c.pullGlow || 0,
+        c.magnetized ? 1 : 0,
+        dt * 8
+      );
+    }
+
+    // Crystal collection
+    for (const c of lvl.crystals) {
+      if (c.collected) continue;
+
       if (CS.Utils.dist(pcx, pcy, c.x, c.y) <= c.r + 20) {
         c.collected = true;
+        c.vx = 0;
+        c.vy = 0;
         this.levelScore += 100;
         p.pulseCooldown = 0;
         CS.Audio.playCrystal();
@@ -669,6 +734,35 @@ CS.Game = {
       this.camera.x,
       targetCamX,
       Math.min(1, dt * 7.5)
+    );
+  },
+
+  // Activate Magnetic Pull
+  activateMagneticPull() {
+    const p = this.player;
+
+    if (!p || p.magnetPullCooldown > 0) return;
+
+    p.magnetPullTimer = p.magnetPullDuration;
+    p.magnetPullCooldown = p.magnetPullMaxCooldown;
+    p.isMagnetPulling = true;
+
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    this._spawnBurst(
+      pcx,
+      pcy,
+      '#a855f7',
+      22,
+      190
+    );
+
+    this._addFloatingText(
+      pcx,
+      p.y - 18,
+      'MAGNETIC PULL!',
+      '#c084fc'
     );
   },
 
@@ -852,6 +946,8 @@ CS.Game = {
     p.invulnTimer = 1.4;
     p.isDashing = false;
     p.dashTimer = 0;
+    p.isMagnetPulling = false;
+    p.magnetPullTimer = 0;
     p.touchingWall = false;
     p.wallSide = 0;
 
