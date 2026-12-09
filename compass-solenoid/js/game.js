@@ -40,6 +40,7 @@ CS.Game = {
     this.compassCtx = this.compassCanvas.getContext('2d');
 
     this._cacheUI();
+    this._renderSectorSelect();
     this._bindEvents();
 
     // Load preview level behind start screen
@@ -89,7 +90,7 @@ CS.Game = {
       btnMute: document.getElementById('btnMute'),
       btnRestartTop: document.getElementById('btnRestartTop'),
       btnStartGame: document.getElementById('btnStartGame'),
-      btnStartLevel2: document.getElementById('btnStartLevel2'),
+      sectorSelect: document.getElementById('sectorSelect'),
       btnNextLevel: document.getElementById('btnNextLevel'),
       btnReplayLevel: document.getElementById('btnReplayLevel'),
       btnRetryLevel: document.getElementById('btnRetryLevel'),
@@ -110,7 +111,6 @@ CS.Game = {
 
     this.ui.btnRestartTop.addEventListener('click', () => this.restartCurrentLevel());
     this.ui.btnStartGame.addEventListener('click', () => this.startNewGame(0));
-    this.ui.btnStartLevel2.addEventListener('click', () => this.startNewGame(1));
     this.ui.btnNextLevel.addEventListener('click', () => this.proceedNextLevel());
     this.ui.btnReplayLevel.addEventListener('click', () => this.restartCurrentLevel());
     this.ui.btnRetryLevel.addEventListener('click', () => this.restartCurrentLevel());
@@ -206,6 +206,45 @@ CS.Game = {
     this.loadLevel(0, false);
     this.mode = 'menu';
     this._syncScreens();
+  },
+
+  _formatSectorNum(id) {
+    return String(id).padStart(2, '0');
+  },
+
+  _getSectorName(level) {
+    if (level.shortName) return level.shortName;
+    if (level.title && level.title.includes('//')) {
+      return level.title.split('//')[1].trim();
+    }
+    return level.title || `SECTOR ${this._formatSectorNum(level.id)}`;
+  },
+
+  _renderSectorSelect() {
+    const container = this.ui.sectorSelect;
+    if (!container) return;
+    container.innerHTML = '';
+
+    CS.Levels.forEach((level, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sector-btn';
+      btn.dataset.levelIndex = String(idx);
+      btn.title = level.subtitle || level.title;
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'sector-btn-num';
+      numSpan.textContent = `SECTOR ${this._formatSectorNum(level.id)}`;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'sector-btn-name';
+      nameSpan.textContent = this._getSectorName(level);
+
+      btn.appendChild(numSpan);
+      btn.appendChild(nameSpan);
+      btn.addEventListener('click', () => this.startNewGame(idx));
+      container.appendChild(btn);
+    });
   },
 
   _syncScreens() {
@@ -654,13 +693,15 @@ CS.Game = {
     this.levelScore += totalBonus;
 
     if (this.currentLevelIndex + 1 < CS.Levels.length) {
+      const nextLevel = CS.Levels[this.currentLevelIndex + 1];
       this.mode = 'levelComplete';
-      this.ui.completeTitle.textContent = `SECTOR 0${this.level.id} CLEARED`;
+      this.ui.completeTitle.textContent = `SECTOR ${this._formatSectorNum(this.level.id)} CLEARED`;
       this.ui.completeSubtitle.textContent = `${this.level.subtitle} — Complete!`;
       this.ui.completeScore.textContent = String(this.carriedScore + this.levelScore);
       this.ui.completeCrystals.textContent = `${collected} / ${total}`;
       this.ui.completeTime.textContent = CS.Utils.formatTime(this.elapsedLevelTime);
       this.ui.completeBonus.textContent = `+${totalBonus}`;
+      this.ui.btnNextLevel.textContent = `PROCEED TO SECTOR ${this._formatSectorNum(nextLevel.id)}`;
     } else {
       this.mode = 'victory';
       const finalScore = this.carriedScore + this.levelScore;
@@ -678,7 +719,7 @@ CS.Game = {
     this.mode = 'gameOver';
     const collected = this.level.crystals.filter(c => c.collected).length;
     this.ui.gameOverReason.textContent = reason;
-    this.ui.failSector.textContent = `0${this.level.id}`;
+    this.ui.failSector.textContent = this._formatSectorNum(this.level.id);
     this.ui.failScore.textContent = String(this.carriedScore + this.levelScore);
     this.ui.failCrystals.textContent = `${collected} / ${this.level.crystals.length}`;
     this._syncScreens();
