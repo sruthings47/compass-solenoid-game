@@ -4,15 +4,70 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Compass Solenoid Game</title>
+    <title>Compass Solenoid</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
     <h1>Compass Solenoid</h1>
 
+    <div id="startScreen">
+        <h2>Magnetic Adventure</h2>
+        <label for="sectorSelect">Choose Sector:</label>
+        <select id="sectorSelect"></select>
+        <button id="btnStartGame">Start Game</button>
+    </div>
+
+    <div id="hudOverlay" class="hidden">
+        <h2 id="hudLevelTitle"></h2>
+        <span id="hudShields"></span>
+        <span id="hudPulseState"></span>
+        <div id="hudPulseFill"></div>
+        <span id="hudCrystals"></span>
+        <span id="hudScore"></span>
+        <span id="hudCompassStatus"></span>
+        <span id="hudZoneBadge"></span>
+        <span id="hudLocks"></span>
+        <span id="hudTime"></span>
+
+        <button id="btnMute">Mute</button>
+        <button id="btnRestartTop">Restart</button>
+    </div>
+
     <div id="game-container">
         <canvas id="gameCanvas" width="800" height="500"></canvas>
+        <canvas id="compassCanvas" width="160" height="160"></canvas>
+    </div>
+
+    <div id="levelCompleteScreen" class="hidden">
+        <h2 id="completeTitle"></h2>
+        <p id="completeSubtitle"></p>
+        <p id="completeScore"></p>
+        <p id="completeCrystals"></p>
+        <p id="completeTime"></p>
+        <p id="completeBonus"></p>
+        <button id="btnNextLevel">Next Level</button>
+        <button id="btnReplayLevel">Replay</button>
+        <button id="btnReturnMenu">Main Menu</button>
+    </div>
+
+    <div id="gameOverScreen" class="hidden">
+        <h2>Game Over</h2>
+        <p id="gameOverReason"></p>
+        <p id="failSector"></p>
+        <p id="failScore"></p>
+        <p id="failCrystals"></p>
+        <button id="btnRetryLevel">Retry</button>
+        <button id="btnReturnMenu">Main Menu</button>
+    </div>
+
+    <div id="victoryScreen" class="hidden">
+        <h2>Victory!</h2>
+        <p id="victoryScore"></p>
+        <p id="victoryCrystals"></p>
+        <p id="victoryTime"></p>
+        <button id="btnPlayAgain">Play Again</button>
+        <button id="btnVictoryMenu">Main Menu</button>
     </div>
 
     <script src="js/utils.js"></script>
