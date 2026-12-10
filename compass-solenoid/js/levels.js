@@ -36,7 +36,6 @@ CS.Levels = [
       { x: 2180, y: 0, w: 34, h: 390, kind: 'solid' }
     ],
 
-    // Phase 17: Alternating friction zones
     frictionZones: [
       {
         id: 'L1_HIGH_FRICTION',
@@ -149,7 +148,7 @@ CS.Levels = [
   {
     id: 2,
     title: 'SECTOR 02 // DECLINATION CORE',
-    subtitle: 'Friction Zones, Declination Storms & Multi-Node Solenoids',
+    subtitle: 'Advanced Magnetic Navigation & Guardian Challenge',
     worldWidth: 3320,
     worldHeight: 620,
     spawn: { x: 60, y: 470 },
@@ -158,35 +157,53 @@ CS.Levels = [
       { id: 'CP_2', x: 2500, y: 456, label: 'CORE CHECKPOINT' }
     ],
 
-    parTime: 110,
+    parTime: 120,
 
     hints: [
-      { x: 480, y: 425, text: 'CRYO-FLUX ZONE: LOW FRICTION SLIDE' },
+      { x: 300, y: 425, text: 'CRYO-FLUX: BUILD SPEED ON LOW-FRICTION SURFACES' },
+      { x: 820, y: 315, text: 'USE THE FLOATING PLATFORMS TO CROSS THE MAGNETIC ZONE' },
       { x: 1120, y: 205, text: 'DECLINATION STORM: PULSE [E] TO SUPPRESS WIND' },
-      { x: 1730, y: 350, text: 'PULSE BRIDGE NODE TO MATERIALIZE MAG-BRIDGE' },
-      { x: 2190, y: 365, text: 'EDDY-DRAG ZONE: HIGH MAGNETIC FRICTION' }
+      { x: 1450, y: 350, text: 'ACTIVATE BOTH FLUX NODES TO OPEN THE GATE' },
+      { x: 1730, y: 350, text: 'PULSE THE BRIDGE NODE TO MATERIALIZE THE MAG-BRIDGE' },
+      { x: 2190, y: 365, text: 'EDDY-DRAG ZONE: HIGH MAGNETIC FRICTION' },
+      { x: 2530, y: 330, text: 'ACTIVATE ALL THREE CORE PINS' },
+      { x: 2820, y: 200, text: 'MAGNETIC GUARDIAN DETECTED: WATCH FOR ATTACK WARNINGS' }
     ],
 
     platforms: [
       { x: 0, y: 520, w: 280, h: 100, kind: 'solid' },
       { x: 370, y: 500, w: 280, h: 24, kind: 'ice', label: 'CRYO-FLUX' },
+
       { x: 740, y: 465, w: 220, h: 155, kind: 'solid' },
       { x: 770, y: 385, w: 130, h: 22, kind: 'solid' },
+
+      // Phase 18: New upper traversal route
+      { x: 950, y: 350, w: 120, h: 18, kind: 'solid' },
+      { x: 1110, y: 295, w: 130, h: 18, kind: 'ice', label: 'CRYO PLATFORM' },
+      { x: 1280, y: 340, w: 110, h: 18, kind: 'solid' },
+
       { x: 1020, y: 445, w: 140, h: 22, kind: 'solid' },
       { x: 1220, y: 390, w: 140, h: 22, kind: 'solid' },
       { x: 1410, y: 460, w: 270, h: 160, kind: 'solid' },
       { x: 1580, y: 0, w: 34, h: 330, kind: 'solid' },
+
       { x: 1740, y: 460, w: 120, h: 18, kind: 'bridge', bridgeGroup: 'bridgeA', startActive: false },
       { x: 1900, y: 430, w: 110, h: 18, kind: 'bridge', bridgeGroup: 'bridgeA', startActive: false },
+
       { x: 2060, y: 460, w: 330, h: 160, kind: 'drag', label: 'EDDY-DRAG' },
+
+      // Phase 18: Additional elevated route near the final magnetic field
+      { x: 2320, y: 365, w: 110, h: 18, kind: 'solid' },
+      { x: 2400, y: 420, w: 100, h: 18, kind: 'solid' },
+
       { x: 2450, y: 500, w: 870, h: 120, kind: 'solid' },
       { x: 2580, y: 420, w: 120, h: 22, kind: 'ice', label: 'CRYO-FLUX' },
       { x: 2740, y: 350, w: 130, h: 22, kind: 'solid' },
       { x: 2590, y: 275, w: 130, h: 22, kind: 'drag', label: 'EDDY-DRAG' },
+
       { x: 2980, y: 0, w: 34, h: 370, kind: 'solid' }
     ],
 
-    // Phase 17: Alternating friction zones
     frictionZones: [
       {
         id: 'L2_ZERO_FRICTION_1',
@@ -273,10 +290,20 @@ CS.Levels = [
     crystals: [
       { x: 470, y: 462 },
       { x: 590, y: 462 },
+
+      // Phase 18: Crystals along the new upper route
+      { x: 990, y: 315 },
+      { x: 1165, y: 260 },
+      { x: 1330, y: 305 },
+
       { x: 1090, y: 408 },
       { x: 1800, y: 422 },
       { x: 1955, y: 392 },
       { x: 2203, y: 396 },
+
+      // Phase 18: Reward for exploring the elevated route
+      { x: 2365, y: 325 },
+
       { x: 2640, y: 382 },
       { x: 2795, y: 245 },
       { x: 3090, y: 462 }
@@ -349,12 +376,27 @@ CS.Levels = [
         forceX: -170,
         forceY: 120,
         label: 'CORE REPULSION FIELD'
+      },
+
+      // Phase 18: New magnetic field around the upper traversal route
+      {
+        id: 'FIELD_6',
+        x: 930,
+        y: 245,
+        w: 470,
+        h: 160,
+        forceX: 65,
+        forceY: -115,
+        label: 'DECLINATION LIFT FIELD'
       }
     ],
 
     hazards: [
       { x: 2180, y: 442, w: 48, h: 18, kind: 'spikes' },
-      { x: 2710, y: 482, w: 62, h: 18, kind: 'spikes' }
+      { x: 2710, y: 482, w: 62, h: 18, kind: 'spikes' },
+
+      // Phase 18: Additional hazard on the lower approach
+      { x: 2350, y: 482, w: 48, h: 18, kind: 'spikes' }
     ],
 
     enemies: [
