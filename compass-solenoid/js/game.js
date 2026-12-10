@@ -114,16 +114,34 @@ CS.Game = {
 
     this.ui.btnRestartTop.addEventListener('click', () => this.restartCurrentLevel());
     this.ui.btnStartGame.addEventListener('click', () => this.startNewGame(0));
-    this.ui.btnNextLevel.addEventListener('click', () => this.proceedNextLevel());
-    this.ui.btnReplayLevel.addEventListener('click', () => this.restartCurrentLevel());
-    this.ui.btnRetryLevel.addEventListener('click', () => this.restartCurrentLevel());
-
-    document.querySelectorAll('#btnReturnMenu').forEach(btn => {
-      btn.addEventListener('click', () => this.returnToMenu());
+    this.ui.btnNextLevel.addEventListener('click', () => {
+      if (this.mode === 'levelComplete') this.proceedNextLevel();
+    });
+    this.ui.btnReplayLevel.addEventListener('click', () => {
+      if (this.mode === 'levelComplete') this.restartCurrentLevel();
+    });
+    this.ui.btnRetryLevel.addEventListener('click', () => {
+      if (this.mode === 'gameOver') this.restartCurrentLevel();
     });
 
-    this.ui.btnPlayAgain.addEventListener('click', () => this.startNewGame(0));
-    this.ui.btnVictoryMenu.addEventListener('click', () => this.returnToMenu());
+    document.querySelectorAll('#btnReturnMenu').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (
+          this.mode === 'levelComplete' ||
+          this.mode === 'gameOver' ||
+          this.mode === 'victory'
+        ) {
+          this.returnToMenu();
+        }
+      });
+    });
+
+    this.ui.btnPlayAgain.addEventListener('click', () => {
+      if (this.mode === 'victory') this.startNewGame(0);
+    });
+    this.ui.btnVictoryMenu.addEventListener('click', () => {
+      if (this.mode === 'victory') this.returnToMenu();
+    });
   },
 
   _onKeyDown(e) {
@@ -231,6 +249,8 @@ CS.Game = {
   },
 
   proceedNextLevel() {
+    if (this.mode !== 'levelComplete') return;
+
     if (this.currentLevelIndex + 1 < CS.Levels.length) {
       this.carriedScore += this.levelScore;
       this.totalTime += this.elapsedLevelTime;
@@ -297,6 +317,18 @@ CS.Game = {
     this.ui.gameOverScreen.classList.toggle('hidden', this.mode !== 'gameOver');
     this.ui.victoryScreen.classList.toggle('hidden', this.mode !== 'victory');
     this.ui.hudOverlay.classList.toggle('hidden', this.mode !== 'playing');
+
+    if (this.mode !== 'playing') {
+      this.keys.left = false;
+      this.keys.right = false;
+      this.keys.jump = false;
+
+      if (this.player) {
+        this.player.vx = 0;
+        this.player.vy = 0;
+        this.player.jumpBuffer = 0;
+      }
+    }
   },
 
   _loop(timestamp) {
@@ -1569,6 +1601,8 @@ CS.Game = {
   },
 
   _completeLevel() {
+    if (this.mode !== 'playing') return;
+
     CS.Audio.playVictory();
 
     const collected = this.level.crystals.filter(c => c.collected).length;
