@@ -399,7 +399,16 @@ CS.Game = {
       }
     }
 
-    // Surface friction
+    // Phase 17: Detect active friction zone.
+    const activeFrictionZone = p.onGround
+      ? (lvl.frictionZones || []).find(zone => CS.Utils.aabb(p, zone)) || null
+      : null;
+
+    p.inFrictionZone = Boolean(activeFrictionZone);
+    p.frictionZoneType = activeFrictionZone ? activeFrictionZone.type : '';
+    p.frictionZoneLabel = activeFrictionZone ? activeFrictionZone.label : '';
+
+    // Movement physics
     const surface = p.onGround ? p.surfaceKind : 'air';
 
     let maxSpeed = 310;
@@ -419,6 +428,23 @@ CS.Game = {
     } else if (surface === 'air') {
       accel = 1550;
       decel = 280;
+    }
+
+    // Apply custom friction-zone physics.
+    if (activeFrictionZone) {
+      const friction = CS.Utils.clamp(
+        Number(activeFrictionZone.friction) || 0,
+        0,
+        1
+      );
+
+      maxSpeed = 395 - friction * 135;
+      accel = 650 + friction * 1950;
+      decel = 80 + friction * 3700;
+
+      if (activeFrictionZone.type === 'high') {
+        jumpVel = -570;
+      }
     }
 
     // Horizontal movement
@@ -625,6 +651,10 @@ CS.Game = {
 
     if (!p.onGround) {
       p.surfaceKind = 'normal';
+      p.inFrictionZone = false;
+      p.frictionZoneType = '';
+      p.frictionZoneLabel = '';
+
     } else if (landedPlatform && landedPlatform.kind !== 'bridge') {
       const center = p.x + p.w / 2;
 
@@ -672,7 +702,6 @@ CS.Game = {
 
     if (this.mode !== 'playing') return;
 
-    // Phase 15: Magnetic Guardian Boss
     this._updateBoss(dt);
 
     if (this.mode !== 'playing') return;
@@ -796,7 +825,6 @@ CS.Game = {
     this.camera.x = CS.Utils.lerp(this.camera.x, targetCamX, Math.min(1, dt * 7.5));
   },
 
-  // Phase 14: Activate checkpoints when the player touches them.
   _updateCheckpoints() {
     const p = this.player;
     const checkpoints = this.level.checkpoints || [];
@@ -840,7 +868,6 @@ CS.Game = {
     }
   },
 
-  // Phase 14: Respawn at the latest activated checkpoint.
   _respawnAtCheckpoint(reason) {
     const p = this.player;
     const checkpoints = this.level.checkpoints || [];
@@ -877,6 +904,10 @@ CS.Game = {
     p.wallSide = 0;
     p.onGround = false;
     p.surfaceKind = 'normal';
+
+    p.inFrictionZone = false;
+    p.frictionZoneType = '';
+    p.frictionZoneLabel = '';
 
     p.lastSafeX = checkpoint.x;
     p.lastSafeY = checkpoint.y;
@@ -971,7 +1002,6 @@ CS.Game = {
     }
   },
 
-  // Phase 15: Update Magnetic Guardian behaviour.
   _updateBoss(dt) {
     const boss = this.level.boss;
     if (!boss || boss.defeated || !boss.active) return;
@@ -990,7 +1020,71 @@ CS.Game = {
 
     boss.animTime += dt;
 
-    // Boss remains dormant until the player approaches.
+    if (!Array.isArray(boss.projectiles)) boss.projectiles = [];
+    if (typeof boss.attackMaxCooldown !== 'number') boss.attackMaxCooldown = 2.5;
+    if (typeof boss.attackCooldown !== 'number') boss.attackCooldown = 0;
+    if (typeof boss.attackTimer !== 'number') boss.attackTimer = 0;
+    if (typeof boss.contactCooldown !== 'number') boss.contactCooldown = 0;
+
+    // Update energy projectiles.
+    for (let i = boss.projectiles.length - 1; i >= 0; i--) {
+      const projectile = boss.projectiles[i];
+
+      projectile.x += projectile.vx * dt;
+      projectile.y += projectile.vy * dt;
+      projectile.life -= dt;
+      projectile.animTime = (projectile.animTime || 0) + dt;
+
+      if (
+        projectile.life <= 0 ||
+        projectile.x < 0 ||
+        projectile.x > this.level.worldWidth ||
+        projectile.y < -100 ||
+        projectile.y > this.level.worldHeight + 100
+      ) {
+        boss.projectiles.splice(i, 1);
+        continue;
+      }
+
+      const closestX = CS.Utils.clamp(projectile.x, p.x, p.x + p.w);
+      const closestY = CS.Utils.clamp(projectile.y, p.y, p.y + p.h);
+
+      const hitDistance = Math.hypot(
+        projectile.x - closestX,
+        projectile.y - closestY
+      );
+
+      if (hitDistance <= projectile.radius) {
+        boss.projectiles.splice(i, 1);
+
+        if (p.invulnTimer <= 0 && !p.isDashing) {
+          this._damagePlayer(
+            projectile.damage || 1,
+            false,
+            'Hit by Magnetic Guardian energy blast.'
+          );
+
+          this._spawnBurst(
+            projectile.x,
+            projectile.y,
+            '#ff3b6b',
+            18,
+            170
+          );
+
+          if (this.mode !== 'playing') return;
+        } else {
+          this._spawnBurst(
+            projectile.x,
+            projectile.y,
+            '#00f0ff',
+            10,
+            120
+          );
+        }
+      }
+    }
+
     if (boss.state === 'dormant') {
       if (distance <= boss.detectionRange) {
         boss.state = 'chase';
@@ -1014,10 +1108,11 @@ CS.Game = {
       }
     }
 
-    // Temporary stun after a magnetic pulse.
     if (boss.stunTimer > 0) {
       boss.stunTimer = Math.max(0, boss.stunTimer - dt);
       boss.state = 'stunned';
+      boss.attackWarning = false;
+      boss.attackTimer = 0;
 
       if (boss.stunTimer <= 0) {
         boss.state = 'chase';
@@ -1030,35 +1125,111 @@ CS.Game = {
       boss.attackCooldown = Math.max(0, boss.attackCooldown - dt);
     }
 
-    // Face and follow the player.
+    if (boss.contactCooldown > 0) {
+      boss.contactCooldown = Math.max(0, boss.contactCooldown - dt);
+    }
+
     if (Math.abs(dx) > 8) {
       boss.facing = dx > 0 ? 1 : -1;
     }
 
-    if (distance > boss.attackRange * 0.45) {
-      const movement = boss.speed * dt;
+    if (
+      distance > boss.attackRange * 0.45 &&
+      boss.attackTimer <= 0
+    ) {
+      const movement = (boss.speed || 65) * dt;
       boss.x += boss.facing * movement;
     }
 
-    // Keep the boss inside its arena.
-    const minX = 2800;
-    const maxX = 2940;
+    boss.x = CS.Utils.clamp(boss.x, 2800, 2940);
 
-    boss.x = CS.Utils.clamp(
-      boss.x,
-      minX,
-      maxX
-    );
+    if (boss.attackTimer > 0) {
+      boss.attackTimer = Math.max(0, boss.attackTimer - dt);
+      boss.attackWarning = true;
+      boss.state = 'warning';
 
-    // Contact attack.
+      if (boss.attackTimer <= 0) {
+        boss.attackWarning = false;
+
+        const currentBossCenterX = boss.x + boss.w / 2;
+        const currentBossCenterY = boss.y + boss.h / 2;
+
+        const targetX = p.x + p.w / 2;
+        const targetY = p.y + p.h / 2;
+
+        const aimX = targetX - currentBossCenterX;
+        const aimY = targetY - currentBossCenterY;
+        const aimDistance = Math.max(1, Math.hypot(aimX, aimY));
+
+        const projectileSpeed = 390;
+
+        boss.projectiles.push({
+          x: currentBossCenterX + boss.facing * 35,
+          y: currentBossCenterY,
+          vx: (aimX / aimDistance) * projectileSpeed,
+          vy: (aimY / aimDistance) * projectileSpeed,
+          radius: 13,
+          damage: boss.attackDamage || 1,
+          life: 4,
+          animTime: 0
+        });
+
+        boss.attackCooldown = boss.attackMaxCooldown;
+        boss.state = 'attack';
+
+        this._spawnBurst(
+          currentBossCenterX,
+          currentBossCenterY,
+          '#ff3b6b',
+          18,
+          160
+        );
+
+        this._addFloatingText(
+          currentBossCenterX,
+          boss.y - 30,
+          'ENERGY BLAST!',
+          '#ff6b8b'
+        );
+      }
+
+      return;
+    }
+
+    if (
+      boss.attackCooldown <= 0 &&
+      distance <= (boss.attackRange || 500)
+    ) {
+      boss.attackTimer = 0.7;
+      boss.attackWarning = true;
+      boss.state = 'warning';
+
+      this._addFloatingText(
+        boss.x + boss.w / 2,
+        boss.y - 30,
+        'ENERGY CHARGING!',
+        '#facc15'
+      );
+
+      this._spawnBurst(
+        boss.x + boss.w / 2,
+        boss.y + boss.h / 2,
+        '#facc15',
+        12,
+        110
+      );
+
+      return;
+    }
+
     if (
       CS.Utils.aabb(p, boss) &&
-      boss.attackCooldown <= 0 &&
+      boss.contactCooldown <= 0 &&
       p.invulnTimer <= 0 &&
       !p.isDashing
     ) {
       boss.state = 'attack';
-      boss.attackCooldown = boss.attackCooldownMax || 2.2;
+      boss.contactCooldown = 2.2;
 
       this._damagePlayer(
         1,
@@ -1075,12 +1246,11 @@ CS.Game = {
       );
 
       if (this.mode !== 'playing') return;
-    } else if (boss.state === 'attack' && boss.attackCooldown <= 0) {
+    } else if (boss.state === 'attack') {
       boss.state = 'chase';
     }
   },
 
-  // Phase 15: Damage the boss with a Magnetic Pulse.
   _damageBoss(boss) {
     if (!boss || boss.defeated || boss.stunTimer > 0) return;
 
@@ -1088,17 +1258,13 @@ CS.Game = {
     boss.stunTimer = 1.25;
     boss.state = 'stunned';
     boss.attackCooldown = 0.7;
+    boss.attackTimer = 0;
+    boss.attackWarning = false;
 
     const centerX = boss.x + boss.w / 2;
     const centerY = boss.y + boss.h / 2;
 
-    this._spawnBurst(
-      centerX,
-      centerY,
-      '#00f0ff',
-      24,
-      210
-    );
+    this._spawnBurst(centerX, centerY, '#00f0ff', 24, 210);
 
     this._addFloatingText(
       centerX,
@@ -1110,24 +1276,12 @@ CS.Game = {
     if (boss.health <= 0) {
       boss.defeated = true;
       boss.state = 'defeated';
+      boss.projectiles = [];
 
       this.levelScore += 1000;
 
-      this._spawnBurst(
-        centerX,
-        centerY,
-        '#a855f7',
-        55,
-        280
-      );
-
-      this._spawnBurst(
-        centerX,
-        centerY,
-        '#00f0ff',
-        35,
-        220
-      );
+      this._spawnBurst(centerX, centerY, '#a855f7', 55, 280);
+      this._spawnBurst(centerX, centerY, '#00f0ff', 35, 220);
 
       this._addFloatingText(
         centerX,
@@ -1149,7 +1303,6 @@ CS.Game = {
     }
   },
 
-  // Open the portal only after all locks and the boss are complete.
   _tryUnlockPortal() {
     const allLocksOpen = this.level.locks.every(lock => lock.unlocked);
     const boss = this.level.boss;
@@ -1219,7 +1372,6 @@ CS.Game = {
       }
     }
 
-    // Stun nearby Sentinel enemies.
     let stunnedAny = false;
 
     for (const enemy of (this.level.enemies || [])) {
@@ -1241,7 +1393,6 @@ CS.Game = {
       this._addFloatingText(pcx, p.y - 38, 'SENTINELS STUNNED!', '#c084fc');
     }
 
-    // Phase 15: Hit the Magnetic Guardian with the pulse.
     const boss = this.level.boss;
 
     if (boss && !boss.defeated && boss.active) {
@@ -1260,7 +1411,6 @@ CS.Game = {
       }
     }
 
-    // Energize nearby magnetic nodes.
     let activatedAny = false;
 
     for (const node of this.level.nodes) {
@@ -1573,6 +1723,14 @@ CS.Game = {
 
       badge.textContent = suppressed ? 'STORM SUPPRESSED' : 'DECLINATION STORM';
       badge.classList.add(suppressed ? 'ice' : 'storm');
+
+    } else if (p.inFrictionZone) {
+      badge.textContent = p.frictionZoneLabel ||
+        (p.frictionZoneType === 'zero' ? 'ZERO FRICTION' : 'HIGH FRICTION');
+
+      badge.classList.add(
+        p.frictionZoneType === 'zero' ? 'ice' : 'drag'
+      );
 
     } else if (p.onGround && p.surfaceKind === 'ice') {
       badge.textContent = 'LOW FRICTION (CRYO)';

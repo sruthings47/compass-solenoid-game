@@ -15,11 +15,13 @@ CS.Levels = [
     ],
 
     parTime: 65,
+
     hints: [
       { x: 165, y: 390, text: 'MOVE: [A/D] or [←/→]  •  JUMP: [SPACE]' },
       { x: 455, y: 330, text: 'PRESS [E] NEAR NODE TO ENGAGE PIN-LOCK' },
       { x: 1915, y: 300, text: 'FOLLOW THE COMPASS NEEDLE TO REMAINING NODES' }
     ],
+
     platforms: [
       { x: 0, y: 520, w: 720, h: 100, kind: 'solid' },
       { x: 240, y: 455, w: 120, h: 22, kind: 'solid' },
@@ -33,6 +35,51 @@ CS.Levels = [
       { x: 1960, y: 375, w: 150, h: 22, kind: 'solid' },
       { x: 2180, y: 0, w: 34, h: 390, kind: 'solid' }
     ],
+
+    // Phase 17: Alternating friction zones
+    frictionZones: [
+      {
+        id: 'L1_HIGH_FRICTION',
+        x: 0,
+        y: 400,
+        w: 720,
+        h: 120,
+        type: 'high',
+        friction: 1.0,
+        label: 'HIGH FRICTION'
+      },
+      {
+        id: 'L1_ZERO_FRICTION',
+        x: 840,
+        y: 400,
+        w: 260,
+        h: 120,
+        type: 'zero',
+        friction: 0.04,
+        label: 'ZERO FRICTION'
+      },
+      {
+        id: 'L1_HIGH_FRICTION_2',
+        x: 1160,
+        y: 400,
+        w: 340,
+        h: 120,
+        type: 'high',
+        friction: 1.0,
+        label: 'HIGH FRICTION'
+      },
+      {
+        id: 'L1_ZERO_FRICTION_2',
+        x: 1610,
+        y: 400,
+        w: 570,
+        h: 120,
+        type: 'zero',
+        friction: 0.04,
+        label: 'ZERO FRICTION'
+      }
+    ],
+
     crystals: [
       { x: 300, y: 418 },
       { x: 420, y: 485 },
@@ -42,16 +89,20 @@ CS.Levels = [
       { x: 1875, y: 408 },
       { x: 2295, y: 485 }
     ],
+
     nodes: [
       { id: 'L1_N1', x: 560, y: 488, lockId: 'L1_LOCK1', pinIndex: 0, label: 'NODE A1' },
       { id: 'L1_N2A', x: 1730, y: 488, lockId: 'L1_LOCK2', pinIndex: 0, label: 'NODE B1' },
       { id: 'L1_N2B', x: 2035, y: 343, lockId: 'L1_LOCK2', pinIndex: 1, label: 'NODE B2' }
     ],
+
     locks: [
       { id: 'L1_LOCK1', x: 640, y: 390, w: 34, h: 130, pinsRequired: 1, label: 'GATE 01' },
       { id: 'L1_LOCK2', x: 2180, y: 390, w: 34, h: 130, pinsRequired: 2, label: 'CORE GATE' }
     ],
+
     storms: [],
+
     magneticFields: [
       {
         id: 'FIELD_1',
@@ -74,9 +125,11 @@ CS.Levels = [
         label: 'REVERSE POLARITY FIELD'
       }
     ],
+
     hazards: [
       { x: 1305, y: 502, w: 54, h: 18, kind: 'spikes' }
     ],
+
     enemies: [
       {
         x: 400,
@@ -89,6 +142,7 @@ CS.Levels = [
         detectionRange: 190
       }
     ],
+
     portal: { x: 2390, y: 438 }
   },
 
@@ -105,12 +159,14 @@ CS.Levels = [
     ],
 
     parTime: 110,
+
     hints: [
       { x: 480, y: 425, text: 'CRYO-FLUX ZONE: LOW FRICTION SLIDE' },
       { x: 1120, y: 205, text: 'DECLINATION STORM: PULSE [E] TO SUPPRESS WIND' },
       { x: 1730, y: 350, text: 'PULSE BRIDGE NODE TO MATERIALIZE MAG-BRIDGE' },
       { x: 2190, y: 365, text: 'EDDY-DRAG ZONE: HIGH MAGNETIC FRICTION' }
     ],
+
     platforms: [
       { x: 0, y: 520, w: 280, h: 100, kind: 'solid' },
       { x: 370, y: 500, w: 280, h: 24, kind: 'ice', label: 'CRYO-FLUX' },
@@ -129,6 +185,91 @@ CS.Levels = [
       { x: 2590, y: 275, w: 130, h: 22, kind: 'drag', label: 'EDDY-DRAG' },
       { x: 2980, y: 0, w: 34, h: 370, kind: 'solid' }
     ],
+
+    // Phase 17: Alternating friction zones
+    frictionZones: [
+      {
+        id: 'L2_ZERO_FRICTION_1',
+        x: 370,
+        y: 420,
+        w: 280,
+        h: 80,
+        type: 'zero',
+        friction: 0.04,
+        label: 'CRYO-FLUX // ZERO FRICTION'
+      },
+      {
+        id: 'L2_HIGH_FRICTION_1',
+        x: 740,
+        y: 400,
+        w: 220,
+        h: 65,
+        type: 'high',
+        friction: 1.0,
+        label: 'HIGH FRICTION'
+      },
+      {
+        id: 'L2_ZERO_FRICTION_2',
+        x: 1020,
+        y: 350,
+        w: 340,
+        h: 100,
+        type: 'zero',
+        friction: 0.04,
+        label: 'ZERO FRICTION'
+      },
+      {
+        id: 'L2_HIGH_FRICTION_2',
+        x: 1410,
+        y: 400,
+        w: 270,
+        h: 60,
+        type: 'high',
+        friction: 1.0,
+        label: 'HIGH FRICTION'
+      },
+      {
+        id: 'L2_ZERO_FRICTION_3',
+        x: 1740,
+        y: 390,
+        w: 270,
+        h: 80,
+        type: 'zero',
+        friction: 0.04,
+        label: 'ZERO FRICTION'
+      },
+      {
+        id: 'L2_HIGH_FRICTION_3',
+        x: 2060,
+        y: 400,
+        w: 330,
+        h: 60,
+        type: 'high',
+        friction: 1.0,
+        label: 'EDDY-DRAG // HIGH FRICTION'
+      },
+      {
+        id: 'L2_ZERO_FRICTION_4',
+        x: 2580,
+        y: 380,
+        w: 120,
+        h: 40,
+        type: 'zero',
+        friction: 0.04,
+        label: 'CRYO-FLUX // ZERO FRICTION'
+      },
+      {
+        id: 'L2_HIGH_FRICTION_4',
+        x: 2450,
+        y: 440,
+        w: 870,
+        h: 60,
+        type: 'high',
+        friction: 1.0,
+        label: 'HIGH FRICTION'
+      }
+    ],
+
     crystals: [
       { x: 470, y: 462 },
       { x: 590, y: 462 },
@@ -140,6 +281,7 @@ CS.Levels = [
       { x: 2795, y: 245 },
       { x: 3090, y: 462 }
     ],
+
     nodes: [
       { id: 'L2_N1A', x: 835, y: 353, lockId: 'L2_LOCK1', pinIndex: 0, label: 'NODE S1' },
       { id: 'L2_N1B', x: 1290, y: 358, lockId: 'L2_LOCK1', pinIndex: 1, label: 'NODE S2' },
@@ -148,10 +290,12 @@ CS.Levels = [
       { id: 'L2_N2B', x: 2805, y: 318, lockId: 'L2_LOCK2', pinIndex: 1, label: 'CORE PIN 2' },
       { id: 'L2_N2C', x: 2655, y: 243, lockId: 'L2_LOCK2', pinIndex: 2, label: 'CORE PIN 3' }
     ],
+
     locks: [
       { id: 'L2_LOCK1', x: 1580, y: 330, w: 34, h: 130, pinsRequired: 2, label: 'FLUX GATE' },
       { id: 'L2_LOCK2', x: 2980, y: 370, w: 34, h: 130, pinsRequired: 3, label: 'MASTER LOCK' }
     ],
+
     storms: [
       {
         id: 'STORM_1',
@@ -174,6 +318,7 @@ CS.Levels = [
         label: 'UPDRAFT VORTEX'
       }
     ],
+
     magneticFields: [
       {
         id: 'FIELD_3',
@@ -206,10 +351,12 @@ CS.Levels = [
         label: 'CORE REPULSION FIELD'
       }
     ],
+
     hazards: [
       { x: 2180, y: 442, w: 48, h: 18, kind: 'spikes' },
       { x: 2710, y: 482, w: 62, h: 18, kind: 'spikes' }
     ],
+
     enemies: [
       {
         x: 480,
@@ -223,7 +370,6 @@ CS.Levels = [
       }
     ],
 
-    // Phase 15: Magnetic Guardian Boss
     boss: {
       id: 'MAGNETIC_GUARDIAN',
       x: 2850,

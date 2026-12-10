@@ -143,7 +143,7 @@ CS.Entities = {
         stunTimer: 0
       })),
 
-      // Phase 15: Magnetic Guardian Boss
+      // Phase 15 + Phase 17: Magnetic Guardian Boss
       boss: template.boss ? {
         ...template.boss,
         w: template.boss.w || 90,
@@ -153,8 +153,16 @@ CS.Entities = {
         facing: template.boss.facing || -1,
         state: 'dormant',
         animTime: 0,
+
+        // Boss attack system
         attackCooldown: 0,
+        attackMaxCooldown: template.boss.attackMaxCooldown || 2.5,
         attackTimer: 0,
+        attackWarning: false,
+        attackDamage: template.boss.attackDamage || 1,
+        attackRange: template.boss.attackRange || 500,
+        projectiles: [],
+
         stunTimer: 0,
         defeated: false,
         active: template.boss.active !== false
