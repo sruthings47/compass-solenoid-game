@@ -72,6 +72,18 @@ CS.Levels = [
     hazards: [
       { x: 1305, y: 502, w: 54, h: 18, kind: 'spikes' }
     ],
+    enemies: [
+      {
+        x: 400,
+        y: 486,
+        w: 34,
+        h: 34,
+        patrolMin: 300,
+        patrolMax: 560,
+        speed: 75,
+        detectionRange: 190
+      }
+    ],
     portal: { x: 2390, y: 438 }
   },
 
@@ -187,6 +199,18 @@ CS.Levels = [
     hazards: [
       { x: 2180, y: 442, w: 48, h: 18, kind: 'spikes' },
       { x: 2710, y: 482, w: 62, h: 18, kind: 'spikes' }
+    ],
+    enemies: [
+      {
+        x: 480,
+        y: 466,
+        w: 34,
+        h: 34,
+        patrolMin: 390,
+        patrolMax: 610,
+        speed: 70,
+        detectionRange: 190
+      }
     ],
     portal: { x: 3180, y: 418 }
   }

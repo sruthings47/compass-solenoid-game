@@ -710,6 +710,9 @@ CS.Game = {
       }
     }
 
+    // Phase 9: Update Magnetic Sentinel enemies
+    this._updateEnemies(dt);
+
     // Magnetic Pull: attract nearby crystals
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
@@ -847,6 +850,78 @@ CS.Game = {
       targetCamX,
       Math.min(1, dt * 7.5)
     );
+  },
+
+  // Phase 9: Magnetic Sentinel Enemy AI
+  _updateEnemies(dt) {
+    const p = this.player;
+    const enemies = this.level.enemies || [];
+
+    const playerCenterX = p.x + p.w / 2;
+    const playerCenterY = p.y + p.h / 2;
+
+    for (const enemy of enemies) {
+      enemy.animTime = (enemy.animTime || 0) + dt;
+
+      const enemyCenterX = enemy.x + enemy.w / 2;
+      const enemyCenterY = enemy.y + enemy.h / 2;
+
+      const dx = playerCenterX - enemyCenterX;
+      const dy = playerCenterY - enemyCenterY;
+
+      const horizontalDistance = Math.abs(dx);
+      const verticalDistance = Math.abs(dy);
+
+      const canDetect =
+        horizontalDistance <= enemy.detectionRange &&
+        verticalDistance <= 110;
+
+      // Chase the player when detected
+      if (canDetect) {
+        enemy.state = 'chase';
+        enemy.facing = dx >= 0 ? 1 : -1;
+
+        const chaseSpeed = enemy.speed * 1.35;
+
+        enemy.x += enemy.facing * chaseSpeed * dt;
+
+      } else {
+        // Otherwise patrol between the assigned limits
+        enemy.state = 'patrol';
+
+        enemy.x += enemy.facing * enemy.speed * dt;
+
+        if (enemy.x <= enemy.patrolMin) {
+          enemy.x = enemy.patrolMin;
+          enemy.facing = 1;
+        }
+
+        if (enemy.x + enemy.w >= enemy.patrolMax) {
+          enemy.x = enemy.patrolMax - enemy.w;
+          enemy.facing = -1;
+        }
+      }
+
+      // Keep the enemy inside its patrol area
+      enemy.x = CS.Utils.clamp(
+        enemy.x,
+        enemy.patrolMin,
+        enemy.patrolMax - enemy.w
+      );
+
+      // Check contact with the player
+      if (
+        CS.Utils.aabb(p, enemy) &&
+        p.invulnTimer <= 0 &&
+        !p.isDashing
+      ) {
+        this._damagePlayer(
+          1,
+          false,
+          'Shield breached by a Magnetic Sentinel.'
+        );
+      }
+    }
   },
 
   // Activate Magnetic Pull
