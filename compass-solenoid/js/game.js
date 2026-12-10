@@ -376,6 +376,23 @@ CS.Game = {
       }
     }
 
+    // Phase 7: Magnetic Field Zones
+    p.inMagneticField = false;
+    p.magneticFieldLabel = '';
+
+    let fieldForceX = 0;
+    let fieldForceY = 0;
+
+    for (const field of (lvl.magneticFields || [])) {
+      if (CS.Utils.aabb(p, field)) {
+        p.inMagneticField = true;
+        p.magneticFieldLabel = field.label || 'MAGNETIC FIELD';
+
+        fieldForceX += field.forceX || 0;
+        fieldForceY += field.forceY || 0;
+      }
+    }
+
     // Surface friction parameters
     const surface = p.onGround ? p.surfaceKind : 'air';
     let maxSpeed = 310;
@@ -419,6 +436,15 @@ CS.Game = {
     // Apply Declination Storm magnetic wind
     if (stormForceX !== 0 && !p.isDashing) {
       p.vx = CS.Utils.clamp(p.vx + stormForceX * dt, -430, 430);
+    }
+
+    // Apply Magnetic Field horizontal force
+    if (!p.isDashing) {
+      p.vx = CS.Utils.clamp(
+        p.vx + fieldForceX * dt,
+        -500,
+        500
+      );
     }
 
     // Wall Jump + Double Jump
@@ -473,13 +499,13 @@ CS.Game = {
       }
     }
 
-    // Gravity + vertical storm turbulence
+    // Gravity + vertical storm and magnetic field forces
     const gravity = 1450;
 
     if (p.isDashing) {
       p.vy = 0;
     } else {
-      p.vy += (gravity + stormForceY) * dt;
+      p.vy += (gravity + stormForceY + fieldForceY) * dt;
       p.vy = Math.min(p.vy, 900);
     }
 
@@ -1124,7 +1150,11 @@ CS.Game = {
     const badge = this.ui.hudZoneBadge;
     badge.className = 'hud-zone-badge';
 
-    if (p.inStorm) {
+    // Phase 7: Magnetic Field HUD
+    if (p.inMagneticField) {
+      badge.textContent = p.magneticFieldLabel;
+      badge.classList.add('storm');
+    } else if (p.inStorm) {
       const suppressed = lvl.storms.some(
         s => CS.Utils.aabb(p, s) && s.suppressedTimer > 0
       );

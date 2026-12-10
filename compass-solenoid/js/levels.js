@@ -1,3 +1,4 @@
+
 window.CS = window.CS || {};
 
 CS.Levels = [
@@ -15,23 +16,16 @@ CS.Levels = [
       { x: 1915, y: 300, text: 'FOLLOW THE COMPASS NEEDLE TO REMAINING NODES' }
     ],
     platforms: [
-      // Intro floor
       { x: 0, y: 520, w: 720, h: 100, kind: 'solid' },
       { x: 240, y: 455, w: 120, h: 22, kind: 'solid' },
-      // Lock 1 wall ceiling
       { x: 640, y: 0, w: 34, h: 390, kind: 'solid' },
-
-      // Mid gap & crystal platforms
       { x: 840, y: 520, w: 260, h: 100, kind: 'solid' },
       { x: 1080, y: 450, w: 130, h: 22, kind: 'solid' },
       { x: 1260, y: 385, w: 140, h: 22, kind: 'solid' },
       { x: 1160, y: 520, w: 340, h: 100, kind: 'solid' },
-
-      // Dual-pin puzzle chamber
       { x: 1610, y: 520, w: 910, h: 100, kind: 'solid' },
       { x: 1810, y: 445, w: 130, h: 22, kind: 'solid' },
       { x: 1960, y: 375, w: 150, h: 22, kind: 'solid' },
-      // Lock 2 wall ceiling
       { x: 2180, y: 0, w: 34, h: 390, kind: 'solid' }
     ],
     crystals: [
@@ -53,6 +47,28 @@ CS.Levels = [
       { id: 'L1_LOCK2', x: 2180, y: 390, w: 34, h: 130, pinsRequired: 2, label: 'CORE GATE' }
     ],
     storms: [],
+    magneticFields: [
+      {
+        id: 'FIELD_1',
+        x: 900,
+        y: 350,
+        w: 250,
+        h: 170,
+        forceX: 170,
+        forceY: 0,
+        label: 'EASTWARD MAGNETIC FIELD'
+      },
+      {
+        id: 'FIELD_2',
+        x: 1780,
+        y: 250,
+        w: 300,
+        h: 270,
+        forceX: -190,
+        forceY: -35,
+        label: 'REVERSE POLARITY FIELD'
+      }
+    ],
     hazards: [
       { x: 1305, y: 502, w: 54, h: 18, kind: 'spikes' }
     ],
@@ -74,32 +90,21 @@ CS.Levels = [
       { x: 2190, y: 365, text: 'EDDY-DRAG ZONE: HIGH MAGNETIC FRICTION' }
     ],
     platforms: [
-      // Start & Cryo-Flux runway
       { x: 0, y: 520, w: 280, h: 100, kind: 'solid' },
       { x: 370, y: 500, w: 280, h: 24, kind: 'ice', label: 'CRYO-FLUX' },
-
-      // Storm approach & 2-pin puzzle
       { x: 740, y: 465, w: 220, h: 155, kind: 'solid' },
       { x: 770, y: 385, w: 130, h: 22, kind: 'solid' },
       { x: 1020, y: 445, w: 140, h: 22, kind: 'solid' },
       { x: 1220, y: 390, w: 140, h: 22, kind: 'solid' },
       { x: 1410, y: 460, w: 270, h: 160, kind: 'solid' },
-      // Lock 1 wall ceiling
       { x: 1580, y: 0, w: 34, h: 330, kind: 'solid' },
-
-      // Mag-Bridge span across abyss
       { x: 1740, y: 460, w: 120, h: 18, kind: 'bridge', bridgeGroup: 'bridgeA', startActive: false },
       { x: 1900, y: 430, w: 110, h: 18, kind: 'bridge', bridgeGroup: 'bridgeA', startActive: false },
-
-      // Eddy-Drag zone
       { x: 2060, y: 460, w: 330, h: 160, kind: 'drag', label: 'EDDY-DRAG' },
-
-      // Final 3-Pin Master Chamber
       { x: 2450, y: 500, w: 870, h: 120, kind: 'solid' },
       { x: 2580, y: 420, w: 120, h: 22, kind: 'ice', label: 'CRYO-FLUX' },
       { x: 2740, y: 350, w: 130, h: 22, kind: 'solid' },
       { x: 2590, y: 275, w: 130, h: 22, kind: 'drag', label: 'EDDY-DRAG' },
-      // Lock 2 wall ceiling
       { x: 2980, y: 0, w: 34, h: 370, kind: 'solid' }
     ],
     crystals: [
@@ -145,6 +150,38 @@ CS.Levels = [
         forceX: 230,
         forceY: -185,
         label: 'UPDRAFT VORTEX'
+      }
+    ],
+    magneticFields: [
+      {
+        id: 'FIELD_3',
+        x: 400,
+        y: 360,
+        w: 250,
+        h: 150,
+        forceX: 0,
+        forceY: -190,
+        label: 'UPWARD MAGNETIC FIELD'
+      },
+      {
+        id: 'FIELD_4',
+        x: 2100,
+        y: 220,
+        w: 280,
+        h: 240,
+        forceX: 210,
+        forceY: 65,
+        label: 'EASTWARD MAGNETIC FIELD'
+      },
+      {
+        id: 'FIELD_5',
+        x: 2580,
+        y: 120,
+        w: 300,
+        h: 150,
+        forceX: -170,
+        forceY: 120,
+        label: 'CORE REPULSION FIELD'
       }
     ],
     hazards: [

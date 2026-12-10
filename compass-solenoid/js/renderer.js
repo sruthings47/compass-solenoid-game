@@ -33,6 +33,10 @@ CS.Renderer = {
       this._drawHints(ctx, level.hints, time);
       this._drawConduits(ctx, level, time);
       this._drawStorms(ctx, level.storms, time);
+
+      // Phase 7: Magnetic Field Zones
+      this._drawMagneticFields(ctx, level.magneticFields, player, time);
+
       this._drawPlatforms(ctx, level.platforms, time);
       this._drawHazards(ctx, level.hazards, time);
       this._drawLocks(ctx, level.locks, time);
@@ -196,6 +200,157 @@ CS.Renderer = {
     ctx.restore();
   },
 
+  _drawStorms(ctx, storms, time) {
+    if (!storms) return;
+
+    for (const s of storms) {
+      const suppressed = s.suppressedTimer > 0;
+      ctx.save();
+
+      const grad = ctx.createRadialGradient(
+        s.x + s.w / 2,
+        s.y + s.h / 2,
+        20,
+        s.x + s.w / 2,
+        s.y + s.h / 2,
+        Math.max(s.w, s.h) * 0.65
+      );
+      if (suppressed) {
+        grad.addColorStop(0, 'rgba(0, 240, 255, 0.12)');
+        grad.addColorStop(1, 'rgba(0, 240, 255, 0.02)');
+      } else {
+        grad.addColorStop(0, 'rgba(255, 59, 107, 0.22)');
+        grad.addColorStop(0.65, 'rgba(168, 85, 247, 0.14)');
+        grad.addColorStop(1, 'rgba(255, 59, 107, 0.03)');
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+
+      ctx.strokeStyle = suppressed ? 'rgba(0, 240, 255, 0.45)' : 'rgba(255, 59, 107, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(s.x, s.y, s.w, s.h);
+      ctx.setLineDash([]);
+
+      const dirX = Math.sign(s.forceX) || 1;
+      ctx.strokeStyle = suppressed ? 'rgba(0, 240, 255, 0.25)' : 'rgba(255, 110, 150, 0.55)';
+      ctx.lineWidth = 1.6;
+      const speed = suppressed ? 40 : 190;
+      for (let i = 0; i < 10; i++) {
+        const rowY = s.y + 24 + ((i * 31) % (s.h - 40));
+        const travel = ((time * speed + i * 73) % (s.w - 40));
+        const sx = dirX > 0 ? s.x + travel : s.x + s.w - travel;
+        const len = 26 * dirX;
+        ctx.beginPath();
+        ctx.moveTo(sx, rowY);
+        ctx.lineTo(sx + len, rowY + (s.forceY < -80 ? -8 : 0));
+        ctx.stroke();
+      }
+
+      ctx.font = '700 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = suppressed ? '#7df9ff' : '#ff85a6';
+      ctx.fillText(
+        suppressed ? `STORM SUPPRESSED (${s.suppressedTimer.toFixed(1)}s)` : `⚡ ${s.label}`,
+        s.x + s.w / 2,
+        s.y + 16
+      );
+
+      ctx.restore();
+    }
+  },
+
+  // Phase 7: Magnetic Field Zone visuals
+  _drawMagneticFields(ctx, fields, player, time) {
+    if (!fields) return;
+
+    for (const field of fields) {
+      const active = player && CS.Utils.aabb(player, field);
+
+      const color = field.forceY < 0
+        ? '#a855f7'
+        : field.forceX < 0
+          ? '#ff8c42'
+          : '#00f0ff';
+
+      ctx.save();
+
+      // Magnetic field area
+      ctx.fillStyle = active
+        ? 'rgba(168, 85, 247, 0.20)'
+        : 'rgba(0, 240, 255, 0.08)';
+
+      ctx.fillRect(field.x, field.y, field.w, field.h);
+
+      // Glowing boundary
+      ctx.strokeStyle = color;
+      ctx.lineWidth = active ? 3 : 1.8;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = active ? 22 : 12;
+      ctx.setLineDash([10, 6]);
+      ctx.lineDashOffset = -time * 24;
+      ctx.strokeRect(field.x, field.y, field.w, field.h);
+
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
+
+      // Moving magnetic direction arrows
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.75;
+
+      const directionX = Math.sign(field.forceX);
+      const directionY = Math.sign(field.forceY);
+
+      for (let i = 0; i < 6; i++) {
+        const progress = (time * 0.45 + i / 6) % 1;
+
+        const ax = field.x + 20 + progress * (field.w - 40);
+        const ay = field.y + 35 + ((i * 37) % Math.max(40, field.h - 50));
+
+        ctx.beginPath();
+        ctx.moveTo(ax - directionX * 9, ay - directionY * 9);
+        ctx.lineTo(ax + directionX * 9, ay + directionY * 9);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(
+          ax + directionX * 9,
+          ay + directionY * 9
+        );
+        ctx.lineTo(
+          ax + directionX * 3 - directionY * 5,
+          ay + directionY * 3 + directionX * 5
+        );
+        ctx.moveTo(
+          ax + directionX * 9,
+          ay + directionY * 9
+        );
+        ctx.lineTo(
+          ax + directionX * 3 + directionY * 5,
+          ay + directionY * 3 - directionX * 5
+        );
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = 1;
+
+      // Field name
+      ctx.font = '700 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = active ? '#ffffff' : color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+      ctx.fillText(
+        active ? 'FIELD ACTIVE' : field.label || 'MAGNETIC FIELD',
+        field.x + field.w / 2,
+        field.y + 18
+      );
+
+      ctx.restore();
+    }
+  },
+
   _drawPlatforms(ctx, platforms, time) {
     for (const p of platforms) {
       if (p.kind === 'bridge') {
@@ -304,64 +459,6 @@ CS.Renderer = {
       ctx.setLineDash([]);
     }
     ctx.restore();
-  },
-
-  _drawStorms(ctx, storms, time) {
-    for (const s of storms) {
-      const suppressed = s.suppressedTimer > 0;
-      ctx.save();
-
-      const grad = ctx.createRadialGradient(
-        s.x + s.w / 2,
-        s.y + s.h / 2,
-        20,
-        s.x + s.w / 2,
-        s.y + s.h / 2,
-        Math.max(s.w, s.h) * 0.65
-      );
-      if (suppressed) {
-        grad.addColorStop(0, 'rgba(0, 240, 255, 0.12)');
-        grad.addColorStop(1, 'rgba(0, 240, 255, 0.02)');
-      } else {
-        grad.addColorStop(0, 'rgba(255, 59, 107, 0.22)');
-        grad.addColorStop(0.65, 'rgba(168, 85, 247, 0.14)');
-        grad.addColorStop(1, 'rgba(255, 59, 107, 0.03)');
-      }
-      ctx.fillStyle = grad;
-      ctx.fillRect(s.x, s.y, s.w, s.h);
-
-      ctx.strokeStyle = suppressed ? 'rgba(0, 240, 255, 0.45)' : 'rgba(255, 59, 107, 0.5)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([8, 6]);
-      ctx.strokeRect(s.x, s.y, s.w, s.h);
-      ctx.setLineDash([]);
-
-      const dirX = Math.sign(s.forceX) || 1;
-      ctx.strokeStyle = suppressed ? 'rgba(0, 240, 255, 0.25)' : 'rgba(255, 110, 150, 0.55)';
-      ctx.lineWidth = 1.6;
-      const speed = suppressed ? 40 : 190;
-      for (let i = 0; i < 10; i++) {
-        const rowY = s.y + 24 + ((i * 31) % (s.h - 40));
-        const travel = ((time * speed + i * 73) % (s.w - 40));
-        const sx = dirX > 0 ? s.x + travel : s.x + s.w - travel;
-        const len = 26 * dirX;
-        ctx.beginPath();
-        ctx.moveTo(sx, rowY);
-        ctx.lineTo(sx + len, rowY + (s.forceY < -80 ? -8 : 0));
-        ctx.stroke();
-      }
-
-      ctx.font = '700 10px Consolas, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = suppressed ? '#7df9ff' : '#ff85a6';
-      ctx.fillText(
-        suppressed ? `STORM SUPPRESSED (${s.suppressedTimer.toFixed(1)}s)` : `⚡ ${s.label}`,
-        s.x + s.w / 2,
-        s.y + 16
-      );
-
-      ctx.restore();
-    }
   },
 
   _drawHazards(ctx, hazards, time) {
@@ -529,7 +626,6 @@ CS.Renderer = {
       const cx = c.x;
       const cy = c.y;
 
-      // Purple attraction beam
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(px, py);
@@ -544,7 +640,6 @@ CS.Renderer = {
       ctx.setLineDash([]);
       ctx.shadowBlur = 0;
 
-      // Purple glow around the crystal
       const glow = 0.6 + Math.sin(time * 12 + c.x) * 0.2;
 
       ctx.globalAlpha = glow;
@@ -554,7 +649,6 @@ CS.Renderer = {
       ctx.arc(cx, cy, 19 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Moving energy particle
       const progress = (time * 1.8) % 1;
       const particleX = cx + (px - cx) * progress;
       const particleY = cy + (py - cy) * progress;
