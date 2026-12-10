@@ -20,7 +20,7 @@ Compass Solenoid is a 2D browser-based game developed using HTML, CSS, and JavaS
 - Game-over and victory screens
 
 ## Project Status
-Development in progress.
+Development is Completed
 
 ## How to Run
 1. Open the project in Visual Studio Code.
