@@ -29,3 +29,4 @@ Development is Completed
 
 ## Developer
 Compass Solenoid Game Project
+Developer change solenoid Developer
