@@ -119,7 +119,7 @@ CS.Entities = {
 
       hazards: (template.hazards || []).map(h => ({ ...h })),
 
-      // Phase 9: Magnetic Sentinel enemies
+      // Phase 9 + Phase 10: Magnetic Sentinel enemies
       enemies: (template.enemies || []).map((e, idx) => ({
         id: idx,
         x: e.x,
@@ -132,7 +132,10 @@ CS.Entities = {
         detectionRange: e.detectionRange || 190,
         facing: e.facing || 1,
         state: 'patrol',
-        animTime: 0
+        animTime: 0,
+
+        // Phase 10: Magnetic Pulse stun timer
+        stunTimer: 0
       })),
 
       portal: {

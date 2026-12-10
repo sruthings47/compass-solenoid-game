@@ -710,7 +710,7 @@ CS.Game = {
       }
     }
 
-    // Phase 9: Update Magnetic Sentinel enemies
+    // Phase 9 + Phase 10: Update Magnetic Sentinel enemies
     this._updateEnemies(dt);
 
     // Magnetic Pull: attract nearby crystals
@@ -852,7 +852,7 @@ CS.Game = {
     );
   },
 
-  // Phase 9: Magnetic Sentinel Enemy AI
+  // Phase 9 + Phase 10: Magnetic Sentinel Enemy AI
   _updateEnemies(dt) {
     const p = this.player;
     const enemies = this.level.enemies || [];
@@ -862,6 +862,17 @@ CS.Game = {
 
     for (const enemy of enemies) {
       enemy.animTime = (enemy.animTime || 0) + dt;
+
+      // Phase 10: Stunned enemies cannot move or damage the player
+      if (enemy.stunTimer > 0) {
+        enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
+        enemy.state = 'stunned';
+        continue;
+      }
+
+      if (enemy.stunTimer === 0 && enemy.state === 'stunned') {
+        enemy.state = 'patrol';
+      }
 
       const enemyCenterX = enemy.x + enemy.w / 2;
       const enemyCenterY = enemy.y + enemy.h / 2;
@@ -994,6 +1005,44 @@ CS.Game = {
           '#7df9ff'
         );
       }
+    }
+
+    // Phase 10: Stun nearby Magnetic Sentinel enemies
+    let stunnedAny = false;
+
+    for (const enemy of (this.level.enemies || [])) {
+      const enemyCenterX = enemy.x + enemy.w / 2;
+      const enemyCenterY = enemy.y + enemy.h / 2;
+
+      const distance = CS.Utils.dist(
+        pcx,
+        pcy,
+        enemyCenterX,
+        enemyCenterY
+      );
+
+      if (distance <= pulseRange) {
+        enemy.stunTimer = 2;
+        enemy.state = 'stunned';
+        stunnedAny = true;
+
+        this._spawnBurst(
+          enemyCenterX,
+          enemyCenterY,
+          '#a855f7',
+          18,
+          150
+        );
+      }
+    }
+
+    if (stunnedAny) {
+      this._addFloatingText(
+        pcx,
+        p.y - 38,
+        'SENTINELS STUNNED!',
+        '#c084fc'
+      );
     }
 
     // Energize nearby magnetic nodes
