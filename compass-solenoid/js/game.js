@@ -220,6 +220,7 @@ CS.Game = {
     if (enterPlay) {
       this.mode = 'playing';
     }
+
     this._syncScreens();
     this._updateHUD();
   },
@@ -232,8 +233,10 @@ CS.Game = {
     if (this.currentLevelIndex + 1 < CS.Levels.length) {
       this.carriedScore += this.levelScore;
       this.totalTime += this.elapsedLevelTime;
+
       const collectedHere = this.level.crystals.filter(c => c.collected).length;
       this.totalCrystalsCollected += collectedHere;
+
       this.loadLevel(this.currentLevelIndex + 1, true);
     }
   },
@@ -250,15 +253,18 @@ CS.Game = {
 
   _getSectorName(level) {
     if (level.shortName) return level.shortName;
+
     if (level.title && level.title.includes('//')) {
       return level.title.split('//')[1].trim();
     }
+
     return level.title || `SECTOR ${this._formatSectorNum(level.id)}`;
   },
 
   _renderSectorSelect() {
     const container = this.ui.sectorSelect;
     if (!container) return;
+
     container.innerHTML = '';
 
     CS.Levels.forEach((level, idx) => {
@@ -278,6 +284,7 @@ CS.Game = {
 
       btn.appendChild(numSpan);
       btn.appendChild(nameSpan);
+
       btn.addEventListener('click', () => this.startNewGame(idx));
       container.appendChild(btn);
     });
@@ -358,7 +365,7 @@ CS.Game = {
     p.squashX = CS.Utils.lerp(p.squashX, 1, dt * 12);
     p.squashY = CS.Utils.lerp(p.squashY, 1, dt * 12);
 
-    // Update storm suppression timers & check storm overlap
+    // Storm detection
     p.inStorm = false;
     let stormForceX = 0;
     let stormForceY = 0;
@@ -367,8 +374,10 @@ CS.Game = {
       if (s.suppressedTimer > 0) {
         s.suppressedTimer = Math.max(0, s.suppressedTimer - dt);
       }
+
       if (CS.Utils.aabb(p, s)) {
         p.inStorm = true;
+
         if (s.suppressedTimer <= 0) {
           stormForceX += s.forceX;
           stormForceY += s.forceY;
@@ -393,8 +402,9 @@ CS.Game = {
       }
     }
 
-    // Surface friction parameters
+    // Surface friction
     const surface = p.onGround ? p.surfaceKind : 'air';
+
     let maxSpeed = 310;
     let accel = 2100;
     let decel = 2200;
@@ -433,12 +443,12 @@ CS.Game = {
       p.vx = CS.Utils.approach(p.vx, 0, decel * dt);
     }
 
-    // Apply Declination Storm magnetic wind
+    // Apply storm force
     if (stormForceX !== 0 && !p.isDashing) {
       p.vx = CS.Utils.clamp(p.vx + stormForceX * dt, -430, 430);
     }
 
-    // Apply Magnetic Field horizontal force
+    // Apply magnetic field horizontal force
     if (!p.isDashing) {
       p.vx = CS.Utils.clamp(
         p.vx + fieldForceX * dt,
@@ -466,6 +476,7 @@ CS.Game = {
         p.squashY = 1.22;
 
         CS.Audio.playJump();
+
         this._spawnBurst(
           p.x + p.w / 2,
           p.y + p.h / 2,
@@ -489,6 +500,7 @@ CS.Game = {
         p.squashY = 1.22;
 
         CS.Audio.playJump();
+
         this._spawnBurst(
           p.x + p.w / 2,
           p.y + p.h,
@@ -499,7 +511,7 @@ CS.Game = {
       }
     }
 
-    // Gravity + vertical storm and magnetic field forces
+    // Gravity + vertical forces
     const gravity = 1450;
 
     if (p.isDashing) {
@@ -513,56 +525,112 @@ CS.Game = {
     const solids = [];
 
     for (const plat of lvl.platforms) {
-      if (plat.active !== false) solids.push(plat);
-    }
-
-    for (const lock of lvl.locks) {
-      if (!lock.unlocked) solids.push(lock);
-    }
-
-    // Move & resolve X
-    p.x += p.vx * dt;
-    p.x = CS.Utils.clamp(p.x, 0, lvl.worldWidth - p.w);
-
-    for (const s of solids) {
-      if (CS.Utils.aabb(p, s)) {
-        if (p.vx > 0) {
-          p.x = s.x - p.w;
-          p.vx = 0;
-        } else if (p.vx < 0) {
-          p.x = s.x + s.w;
-          p.vx = 0;
-        }
+      if (plat.active !== false) {
+        solids.push(plat);
       }
     }
 
-    // Move & resolve Y
+    for (const lock of lvl.locks) {
+      if (!lock.unlocked) {
+        solids.push(lock);
+      }
+    }
+
+    // Phase 8: Improved Collision Detection
     const wasOnGround = p.onGround;
     p.onGround = false;
-    p.y += p.vy * dt;
+
+    const totalMoveX = p.vx * dt;
+    const totalMoveY = p.vy * dt;
+
+    const steps = Math.max(
+      1,
+      Math.ceil(
+        Math.max(
+          Math.abs(totalMoveX),
+          Math.abs(totalMoveY)
+        ) / 8
+      )
+    );
+
+    const stepX = totalMoveX / steps;
+    const stepY = totalMoveY / steps;
 
     let landedPlatform = null;
+    let blockedX = false;
+    let blockedY = false;
+    let playedLandingSound = false;
 
-    for (const s of solids) {
-      if (CS.Utils.aabb(p, s)) {
-        if (p.vy > 0) {
-          p.y = s.y - p.h;
+    for (let i = 0; i < steps; i++) {
 
-          if (!wasOnGround && p.vy > 220) {
-            p.squashX = 1.2;
-            p.squashY = 0.82;
-            CS.Audio.playLand();
+      // Horizontal collision
+      if (!blockedX && stepX !== 0) {
+        p.x += stepX;
+
+        const previousX = p.x;
+
+        p.x = CS.Utils.clamp(
+          p.x,
+          0,
+          lvl.worldWidth - p.w
+        );
+
+        if (p.x !== previousX) {
+          p.vx = 0;
+          blockedX = true;
+        }
+
+        for (const s of solids) {
+          if (CS.Utils.aabb(p, s)) {
+            if (stepX > 0) {
+              p.x = s.x - p.w;
+              p.vx = 0;
+              blockedX = true;
+            } else if (stepX < 0) {
+              p.x = s.x + s.w;
+              p.vx = 0;
+              blockedX = true;
+            }
           }
+        }
+      }
 
-          p.vy = 0;
-          p.onGround = true;
-          p.jumpsUsed = 0;
-          p.coyoteTimer = 0.11;
-          p.surfaceKind = s.kind || 'normal';
-          landedPlatform = s;
-        } else if (p.vy < 0) {
-          p.y = s.y + s.h;
-          p.vy = 0;
+      // Vertical collision
+      if (!blockedY && stepY !== 0) {
+        p.y += stepY;
+
+        for (const s of solids) {
+          if (CS.Utils.aabb(p, s)) {
+            if (stepY > 0) {
+              p.y = s.y - p.h;
+
+              if (
+                !playedLandingSound &&
+                !wasOnGround &&
+                p.vy > 220
+              ) {
+                p.squashX = 1.2;
+                p.squashY = 0.82;
+                CS.Audio.playLand();
+                playedLandingSound = true;
+              }
+
+              p.vy = 0;
+              p.onGround = true;
+              p.jumpsUsed = 0;
+              p.coyoteTimer = 0.11;
+              p.surfaceKind = s.kind || 'normal';
+              landedPlatform = s;
+              blockedY = true;
+
+            } else if (stepY < 0) {
+              p.y = s.y + s.h;
+              p.vy = 0;
+              blockedY = true;
+            }
+
+            break;
+          }
         }
       }
     }
@@ -607,7 +675,9 @@ CS.Game = {
       p.surfaceKind = 'normal';
     } else if (landedPlatform && landedPlatform.kind !== 'bridge') {
       const center = p.x + p.w / 2;
-      const nearEdge = center < landedPlatform.x + 16 ||
+
+      const nearEdge =
+        center < landedPlatform.x + 16 ||
         center > landedPlatform.x + landedPlatform.w - 16;
 
       const nearHazard = lvl.hazards.some(h =>
@@ -653,7 +723,11 @@ CS.Game = {
 
       c.magnetized = false;
 
-      if (p.isMagnetPulling && distance <= p.magnetPullRange && distance > 1) {
+      if (
+        p.isMagnetPulling &&
+        distance <= p.magnetPullRange &&
+        distance > 1
+      ) {
         c.magnetized = true;
 
         const pullX = dx / distance;
@@ -671,7 +745,6 @@ CS.Game = {
         }
       }
 
-      // Slowly stop crystal movement when pull is inactive
       c.vx *= Math.pow(0.94, dt * 60);
       c.vy *= Math.pow(0.94, dt * 60);
 
@@ -693,9 +766,12 @@ CS.Game = {
         c.collected = true;
         c.vx = 0;
         c.vy = 0;
+
         this.levelScore += 100;
         p.pulseCooldown = 0;
+
         CS.Audio.playCrystal();
+
         this._spawnBurst(c.x, c.y, '#00f0ff', 14, 150);
         this._addFloatingText(c.x, c.y - 12, '+100 CRYSTAL', '#7df9ff');
       }
@@ -704,7 +780,10 @@ CS.Game = {
     // Lock open animations
     for (const lock of lvl.locks) {
       if (lock.unlocked && lock.openProgress < 1) {
-        lock.openProgress = Math.min(1, lock.openProgress + dt * 2.6);
+        lock.openProgress = Math.min(
+          1,
+          lock.openProgress + dt * 2.6
+        );
       }
     }
 
@@ -714,7 +793,7 @@ CS.Game = {
       return;
     }
 
-    // Update pulses, particles, floating texts
+    // Update pulses
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const wave = this.pulses[i];
       wave.radius += wave.speed * dt;
@@ -724,6 +803,7 @@ CS.Game = {
       }
     }
 
+    // Update particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
 
@@ -733,16 +813,21 @@ CS.Game = {
       pt.vy *= 0.96;
       pt.life -= dt;
 
-      if (pt.life <= 0) this.particles.splice(i, 1);
+      if (pt.life <= 0) {
+        this.particles.splice(i, 1);
+      }
     }
 
+    // Update floating texts
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
 
       ft.y -= 28 * dt;
       ft.life -= dt;
 
-      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+      if (ft.life <= 0) {
+        this.floatingTexts.splice(i, 1);
+      }
     }
 
     // Update Compass Needle
@@ -750,6 +835,7 @@ CS.Game = {
 
     // Smooth camera tracking
     const viewW = this.canvas.width;
+
     const targetCamX = CS.Utils.clamp(
       pcx - viewW * 0.38,
       0,
@@ -794,6 +880,7 @@ CS.Game = {
 
   triggerMagneticPulse() {
     const p = this.player;
+
     if (!p || p.pulseCooldown > 0) return;
 
     p.pulseCooldown = p.pulseMaxCooldown;
@@ -811,6 +898,7 @@ CS.Game = {
     });
 
     CS.Audio.playPulse();
+
     this._spawnBurst(pcx, pcy, '#00f0ff', 18, 180);
 
     this.compass.pulseSpinTimer = 0.75;
@@ -823,7 +911,13 @@ CS.Game = {
 
       if (CS.Utils.dist(pcx, pcy, closestX, closestY) <= pulseRange) {
         s.suppressedTimer = 2.4;
-        this._addFloatingText(pcx, p.y - 16, 'STORM SUPPRESSED', '#7df9ff');
+
+        this._addFloatingText(
+          pcx,
+          p.y - 16,
+          'STORM SUPPRESSED',
+          '#7df9ff'
+        );
       }
     }
 
@@ -836,10 +930,19 @@ CS.Game = {
       if (CS.Utils.dist(pcx, pcy, node.x, node.y) <= pulseRange) {
         node.energized = true;
         activatedAny = true;
+
         this.levelScore += 150;
+
         CS.Audio.playPinLock();
+
         this._spawnBurst(node.x, node.y, '#10f5a0', 18, 170);
-        this._addFloatingText(node.x, node.y - 24, '+150 NODE CHARGED', '#10f5a0');
+
+        this._addFloatingText(
+          node.x,
+          node.y - 24,
+          '+150 NODE CHARGED',
+          '#10f5a0'
+        );
 
         // Update linked Pin-Lock
         if (node.lockId) {
@@ -853,6 +956,7 @@ CS.Game = {
             if (lock.pinsEngaged >= lock.pinsRequired && !lock.unlocked) {
               lock.unlocked = true;
               this.levelScore += 250;
+
               CS.Audio.playGateOpen();
 
               this._spawnBurst(
@@ -882,7 +986,13 @@ CS.Game = {
           }
 
           CS.Audio.playGateOpen();
-          this._addFloatingText(node.x, node.y - 42, 'MAG-BRIDGE ONLINE', '#00f0ff');
+
+          this._addFloatingText(
+            node.x,
+            node.y - 42,
+            'MAG-BRIDGE ONLINE',
+            '#00f0ff'
+          );
         }
       }
     }
@@ -935,7 +1045,9 @@ CS.Game = {
     c.targetLabel = label;
 
     const activeStorm = p.inStorm &&
-      lvl.storms.some(s => CS.Utils.aabb(p, s) && s.suppressedTimer <= 0);
+      lvl.storms.some(
+        s => CS.Utils.aabb(p, s) && s.suppressedTimer <= 0
+      );
 
     c.interference = CS.Utils.lerp(
       c.interference,
@@ -947,20 +1059,30 @@ CS.Game = {
       c.pulseSpinTimer = Math.max(0, c.pulseSpinTimer - dt);
     }
 
-    const desiredAngle = Math.atan2(targetY - pcy, targetX - pcx);
+    const desiredAngle = Math.atan2(
+      targetY - pcy,
+      targetX - pcx
+    );
 
     const jitter = c.interference * (
       Math.sin(this.time * 27) * 0.9 +
       Math.cos(this.time * 19) * 0.55
     );
 
-    const diff = CS.Utils.normalizeAngle(desiredAngle + jitter - c.angle);
+    const diff = CS.Utils.normalizeAngle(
+      desiredAngle + jitter - c.angle
+    );
 
     const stiffness = c.pulseSpinTimer > 0 ? 18 : 42;
     const damping = c.pulseSpinTimer > 0 ? 3.4 : 7.5;
 
-    c.angularVel += (diff * stiffness - c.angularVel * damping) * dt;
-    c.angle = CS.Utils.normalizeAngle(c.angle + c.angularVel * dt);
+    c.angularVel += (
+      diff * stiffness - c.angularVel * damping
+    ) * dt;
+
+    c.angle = CS.Utils.normalizeAngle(
+      c.angle + c.angularVel * dt
+    );
   },
 
   _damagePlayer(amount, respawnToSafe, reason) {
@@ -1022,6 +1144,7 @@ CS.Game = {
 
     const collected = this.level.crystals.filter(c => c.collected).length;
     const total = this.level.crystals.length;
+
     const timeBonus = Math.max(
       0,
       Math.round((this.level.parTime - this.elapsedLevelTime) * 15)
@@ -1036,6 +1159,7 @@ CS.Game = {
       const nextLevel = CS.Levels[this.currentLevelIndex + 1];
 
       this.mode = 'levelComplete';
+
       this.ui.completeTitle.textContent =
         `SECTOR ${this._formatSectorNum(this.level.id)} CLEARED`;
 
@@ -1045,14 +1169,18 @@ CS.Game = {
       this.ui.completeScore.textContent =
         String(this.carriedScore + this.levelScore);
 
-      this.ui.completeCrystals.textContent = `${collected} / ${total}`;
+      this.ui.completeCrystals.textContent =
+        `${collected} / ${total}`;
+
       this.ui.completeTime.textContent =
         CS.Utils.formatTime(this.elapsedLevelTime);
 
-      this.ui.completeBonus.textContent = `+${totalBonus}`;
+      this.ui.completeBonus.textContent =
+        `+${totalBonus}`;
 
       this.ui.btnNextLevel.textContent =
         `PROCEED TO SECTOR ${this._formatSectorNum(nextLevel.id)}`;
+
     } else {
       this.mode = 'victory';
 
@@ -1062,7 +1190,8 @@ CS.Game = {
 
       this.ui.victoryScore.textContent = String(finalScore);
       this.ui.victoryCrystals.textContent = String(finalCrystals);
-      this.ui.victoryTime.textContent = CS.Utils.formatTime(finalTime);
+      this.ui.victoryTime.textContent =
+        CS.Utils.formatTime(finalTime);
     }
 
     this._syncScreens();
@@ -1074,8 +1203,11 @@ CS.Game = {
     const collected = this.level.crystals.filter(c => c.collected).length;
 
     this.ui.gameOverReason.textContent = reason;
-    this.ui.failSector.textContent = this._formatSectorNum(this.level.id);
-    this.ui.failScore.textContent = String(this.carriedScore + this.levelScore);
+    this.ui.failSector.textContent =
+      this._formatSectorNum(this.level.id);
+
+    this.ui.failScore.textContent =
+      String(this.carriedScore + this.levelScore);
 
     this.ui.failCrystals.textContent =
       `${collected} / ${this.level.crystals.length}`;
@@ -1096,7 +1228,9 @@ CS.Game = {
       pips[i].className = 'pip';
 
       if (i < p.shields) {
-        pips[i].classList.add(p.shields === 1 ? 'danger' : 'active');
+        pips[i].classList.add(
+          p.shields === 1 ? 'danger' : 'active'
+        );
       }
     }
 
@@ -1107,7 +1241,9 @@ CS.Game = {
       `${Math.round(readyPct * 100)}%`;
 
     this.ui.hudPulseState.textContent =
-      p.pulseCooldown <= 0 ? 'READY' : `${p.pulseCooldown.toFixed(1)}s`;
+      p.pulseCooldown <= 0
+        ? 'READY'
+        : `${p.pulseCooldown.toFixed(1)}s`;
 
     this.ui.hudPulseState.style.color =
       p.pulseCooldown <= 0 ? '#10f5a0' : '#ffb84d';
@@ -1130,16 +1266,19 @@ CS.Game = {
     this.ui.hudTime.textContent =
       CS.Utils.formatTime(this.elapsedLevelTime);
 
-    // Compass Status & Active Zone Badge
+    // Compass Status
     if (this.compass.pulseSpinTimer > 0.1) {
       this.ui.hudCompassStatus.textContent = 'PULSE SURGE!';
       this.ui.hudCompassStatus.className = 'status-cyan';
+
     } else if (this.compass.interference > 0.25) {
       this.ui.hudCompassStatus.textContent = 'INTERFERENCE!';
       this.ui.hudCompassStatus.className = 'status-crimson';
+
     } else if (lvl.portal.unlocked) {
       this.ui.hudCompassStatus.textContent = 'LOCK: EXIT';
       this.ui.hudCompassStatus.className = 'status-emerald';
+
     } else {
       this.ui.hudCompassStatus.textContent =
         `-> ${this.compass.targetLabel}`;
@@ -1147,13 +1286,14 @@ CS.Game = {
       this.ui.hudCompassStatus.className = 'status-gold';
     }
 
+    // Active Zone Badge
     const badge = this.ui.hudZoneBadge;
     badge.className = 'hud-zone-badge';
 
-    // Phase 7: Magnetic Field HUD
     if (p.inMagneticField) {
       badge.textContent = p.magneticFieldLabel;
       badge.classList.add('storm');
+
     } else if (p.inStorm) {
       const suppressed = lvl.storms.some(
         s => CS.Utils.aabb(p, s) && s.suppressedTimer > 0
@@ -1163,13 +1303,18 @@ CS.Game = {
         ? 'STORM SUPPRESSED'
         : 'DECLINATION STORM';
 
-      badge.classList.add(suppressed ? 'ice' : 'storm');
+      badge.classList.add(
+        suppressed ? 'ice' : 'storm'
+      );
+
     } else if (p.onGround && p.surfaceKind === 'ice') {
       badge.textContent = 'LOW FRICTION (CRYO)';
       badge.classList.add('ice');
+
     } else if (p.onGround && p.surfaceKind === 'drag') {
       badge.textContent = 'HIGH FRICTION (DRAG)';
       badge.classList.add('drag');
+
     } else {
       badge.textContent = 'NOMINAL FIELD';
     }
