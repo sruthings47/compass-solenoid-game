@@ -143,6 +143,23 @@ CS.Entities = {
         stunTimer: 0
       })),
 
+      // Phase 15: Magnetic Guardian Boss
+      boss: template.boss ? {
+        ...template.boss,
+        w: template.boss.w || 90,
+        h: template.boss.h || 90,
+        health: template.boss.health || 8,
+        maxHealth: template.boss.maxHealth || template.boss.health || 8,
+        facing: template.boss.facing || -1,
+        state: 'dormant',
+        animTime: 0,
+        attackCooldown: 0,
+        attackTimer: 0,
+        stunTimer: 0,
+        defeated: false,
+        active: template.boss.active !== false
+      } : null,
+
       portal: {
         ...template.portal,
         w: 56,
@@ -152,4 +169,3 @@ CS.Entities = {
     };
   }
 };
-

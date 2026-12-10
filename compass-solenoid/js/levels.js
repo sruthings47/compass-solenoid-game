@@ -222,6 +222,23 @@ CS.Levels = [
         detectionRange: 190
       }
     ],
+
+    // Phase 15: Magnetic Guardian Boss
+    boss: {
+      id: 'MAGNETIC_GUARDIAN',
+      x: 2850,
+      y: 410,
+      w: 90,
+      h: 90,
+      health: 8,
+      maxHealth: 8,
+      detectionRange: 420,
+      speed: 85,
+      attackRange: 190,
+      attackCooldown: 2.2,
+      active: true
+    },
+
     portal: { x: 3180, y: 418 }
   }
 ];

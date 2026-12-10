@@ -672,6 +672,11 @@ CS.Game = {
 
     if (this.mode !== 'playing') return;
 
+    // Phase 15: Magnetic Guardian Boss
+    this._updateBoss(dt);
+
+    if (this.mode !== 'playing') return;
+
     // Magnetic Pull: attract nearby crystals
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
@@ -804,10 +809,7 @@ CS.Game = {
         h: 60
       };
 
-      if (
-        !checkpoint.active &&
-        CS.Utils.aabb(p, triggerArea)
-      ) {
+      if (!checkpoint.active && CS.Utils.aabb(p, triggerArea)) {
         for (const other of checkpoints) {
           other.active = false;
         }
@@ -969,6 +971,202 @@ CS.Game = {
     }
   },
 
+  // Phase 15: Update Magnetic Guardian behaviour.
+  _updateBoss(dt) {
+    const boss = this.level.boss;
+    if (!boss || boss.defeated || !boss.active) return;
+
+    const p = this.player;
+
+    const playerCenterX = p.x + p.w / 2;
+    const playerCenterY = p.y + p.h / 2;
+
+    const bossCenterX = boss.x + boss.w / 2;
+    const bossCenterY = boss.y + boss.h / 2;
+
+    const dx = playerCenterX - bossCenterX;
+    const dy = playerCenterY - bossCenterY;
+    const distance = Math.hypot(dx, dy);
+
+    boss.animTime += dt;
+
+    // Boss remains dormant until the player approaches.
+    if (boss.state === 'dormant') {
+      if (distance <= boss.detectionRange) {
+        boss.state = 'chase';
+
+        this._addFloatingText(
+          bossCenterX,
+          boss.y - 24,
+          'MAGNETIC GUARDIAN ACTIVATED!',
+          '#c084fc'
+        );
+
+        this._spawnBurst(
+          bossCenterX,
+          bossCenterY,
+          '#a855f7',
+          30,
+          200
+        );
+      } else {
+        return;
+      }
+    }
+
+    // Temporary stun after a magnetic pulse.
+    if (boss.stunTimer > 0) {
+      boss.stunTimer = Math.max(0, boss.stunTimer - dt);
+      boss.state = 'stunned';
+
+      if (boss.stunTimer <= 0) {
+        boss.state = 'chase';
+      }
+
+      return;
+    }
+
+    if (boss.attackCooldown > 0) {
+      boss.attackCooldown = Math.max(0, boss.attackCooldown - dt);
+    }
+
+    // Face and follow the player.
+    if (Math.abs(dx) > 8) {
+      boss.facing = dx > 0 ? 1 : -1;
+    }
+
+    if (distance > boss.attackRange * 0.45) {
+      const movement = boss.speed * dt;
+      boss.x += boss.facing * movement;
+    }
+
+    // Keep the boss inside its arena.
+    const minX = 2800;
+    const maxX = 2940;
+
+    boss.x = CS.Utils.clamp(
+      boss.x,
+      minX,
+      maxX
+    );
+
+    // Contact attack.
+    if (
+      CS.Utils.aabb(p, boss) &&
+      boss.attackCooldown <= 0 &&
+      p.invulnTimer <= 0 &&
+      !p.isDashing
+    ) {
+      boss.state = 'attack';
+      boss.attackCooldown = boss.attackCooldownMax || 2.2;
+
+      this._damagePlayer(
+        1,
+        false,
+        'Magnetic Guardian energy impact.'
+      );
+
+      this._spawnBurst(
+        playerCenterX,
+        playerCenterY,
+        '#ff3b6b',
+        16,
+        160
+      );
+
+      if (this.mode !== 'playing') return;
+    } else if (boss.state === 'attack' && boss.attackCooldown <= 0) {
+      boss.state = 'chase';
+    }
+  },
+
+  // Phase 15: Damage the boss with a Magnetic Pulse.
+  _damageBoss(boss) {
+    if (!boss || boss.defeated || boss.stunTimer > 0) return;
+
+    boss.health = Math.max(0, boss.health - 1);
+    boss.stunTimer = 1.25;
+    boss.state = 'stunned';
+    boss.attackCooldown = 0.7;
+
+    const centerX = boss.x + boss.w / 2;
+    const centerY = boss.y + boss.h / 2;
+
+    this._spawnBurst(
+      centerX,
+      centerY,
+      '#00f0ff',
+      24,
+      210
+    );
+
+    this._addFloatingText(
+      centerX,
+      boss.y - 24,
+      `GUARDIAN HIT! ${boss.health}/${boss.maxHealth}`,
+      '#7df9ff'
+    );
+
+    if (boss.health <= 0) {
+      boss.defeated = true;
+      boss.state = 'defeated';
+
+      this.levelScore += 1000;
+
+      this._spawnBurst(
+        centerX,
+        centerY,
+        '#a855f7',
+        55,
+        280
+      );
+
+      this._spawnBurst(
+        centerX,
+        centerY,
+        '#00f0ff',
+        35,
+        220
+      );
+
+      this._addFloatingText(
+        centerX,
+        boss.y - 45,
+        'MAGNETIC GUARDIAN DEFEATED!',
+        '#10f5a0'
+      );
+
+      this._addFloatingText(
+        centerX,
+        boss.y - 70,
+        '+1000 BOSS BONUS',
+        '#facc15'
+      );
+
+      CS.Audio.playVictory();
+
+      this._tryUnlockPortal();
+    }
+  },
+
+  // Open the portal only after all locks and the boss are complete.
+  _tryUnlockPortal() {
+    const allLocksOpen = this.level.locks.every(lock => lock.unlocked);
+    const boss = this.level.boss;
+    const bossDefeated = !boss || boss.defeated;
+
+    if (allLocksOpen && bossDefeated && !this.level.portal.unlocked) {
+      this.level.portal.unlocked = true;
+
+      this._addFloatingText(
+        this.level.portal.x + 28,
+        this.level.portal.y - 24,
+        'EXIT PORTAL ACTIVE!',
+        '#10f5a0'
+      );
+    }
+  },
+
   activateMagneticPull() {
     const p = this.player;
 
@@ -1021,7 +1219,7 @@ CS.Game = {
       }
     }
 
-    // Stun nearby enemies.
+    // Stun nearby Sentinel enemies.
     let stunnedAny = false;
 
     for (const enemy of (this.level.enemies || [])) {
@@ -1041,6 +1239,25 @@ CS.Game = {
 
     if (stunnedAny) {
       this._addFloatingText(pcx, p.y - 38, 'SENTINELS STUNNED!', '#c084fc');
+    }
+
+    // Phase 15: Hit the Magnetic Guardian with the pulse.
+    const boss = this.level.boss;
+
+    if (boss && !boss.defeated && boss.active) {
+      const bossCenterX = boss.x + boss.w / 2;
+      const bossCenterY = boss.y + boss.h / 2;
+
+      const bossDistance = CS.Utils.dist(
+        pcx,
+        pcy,
+        bossCenterX,
+        bossCenterY
+      );
+
+      if (bossDistance <= pulseRange) {
+        this._damageBoss(boss);
+      }
     }
 
     // Energize nearby magnetic nodes.
@@ -1094,18 +1311,7 @@ CS.Game = {
     }
 
     if (activatedAny) {
-      const allLocksOpen = this.level.locks.every(l => l.unlocked);
-
-      if (allLocksOpen && !this.level.portal.unlocked) {
-        this.level.portal.unlocked = true;
-
-        this._addFloatingText(
-          this.level.portal.x + 28,
-          this.level.portal.y - 24,
-          'EXIT PORTAL ACTIVE!',
-          '#10f5a0'
-        );
-      }
+      this._tryUnlockPortal();
     }
   },
 
@@ -1121,19 +1327,27 @@ CS.Game = {
     let targetY = lvl.portal.y + lvl.portal.h / 2;
     let label = 'EXIT PORTAL';
 
-    const pendingNodes = lvl.nodes.filter(n => !n.energized);
+    const boss = lvl.boss;
 
-    if (pendingNodes.length > 0) {
-      let bestDist = Infinity;
+    if (boss && !boss.defeated) {
+      targetX = boss.x + boss.w / 2;
+      targetY = boss.y + boss.h / 2;
+      label = 'MAGNETIC GUARDIAN';
+    } else {
+      const pendingNodes = lvl.nodes.filter(n => !n.energized);
 
-      for (const n of pendingNodes) {
-        const d = CS.Utils.dist(pcx, pcy, n.x, n.y);
+      if (pendingNodes.length > 0) {
+        let bestDist = Infinity;
 
-        if (d < bestDist) {
-          bestDist = d;
-          targetX = n.x;
-          targetY = n.y;
-          label = n.label || 'MAG NODE';
+        for (const n of pendingNodes) {
+          const d = CS.Utils.dist(pcx, pcy, n.x, n.y);
+
+          if (d < bestDist) {
+            bestDist = d;
+            targetX = n.x;
+            targetY = n.y;
+            label = n.label || 'MAG NODE';
+          }
         }
       }
     }
@@ -1184,7 +1398,6 @@ CS.Game = {
     this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#ff3b6b', 20, 180);
 
     if (p.shields <= 0) {
-      // Phase 14: Use the active checkpoint instead of game over.
       this._respawnAtCheckpoint(reason);
       return;
     }
@@ -1330,6 +1543,10 @@ CS.Game = {
 
     } else if (this.compass.interference > 0.25) {
       this.ui.hudCompassStatus.textContent = 'INTERFERENCE!';
+      this.ui.hudCompassStatus.className = 'status-crimson';
+
+    } else if (lvl.boss && !lvl.boss.defeated) {
+      this.ui.hudCompassStatus.textContent = 'BOSS: GUARDIAN';
       this.ui.hudCompassStatus.className = 'status-crimson';
 
     } else if (lvl.portal.unlocked) {
