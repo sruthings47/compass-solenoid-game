@@ -1,4 +1,3 @@
-
 window.CS = window.CS || {};
 
 CS.Renderer = {
@@ -6,6 +5,7 @@ CS.Renderer = {
 
   initBackground(count = 55) {
     this.bgMotes = [];
+
     for (let i = 0; i < count; i++) {
       this.bgMotes.push({
         x: Math.random() * 1400,
@@ -20,14 +20,26 @@ CS.Renderer = {
 
   render(ctx, state) {
     const { width, height } = ctx.canvas;
-    const { level, player, camera, time, pulses, particles, floatingTexts } = state;
+    const {
+      level,
+      player,
+      camera,
+      time,
+      pulses,
+      particles,
+      floatingTexts
+    } = state;
 
     if (!this.bgMotes) this.initBackground();
 
     ctx.save();
+
     this._drawBackground(ctx, width, height, camera, time, level);
 
-    ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
+    ctx.translate(
+      -Math.round(camera.x),
+      -Math.round(camera.y)
+    );
 
     if (level) {
       this._drawHints(ctx, level.hints, time);
@@ -39,12 +51,20 @@ CS.Renderer = {
       this._drawNodes(ctx, level.nodes, player, time);
 
       this._drawMagneticPull(ctx, player, level.crystals, time);
-
       this._drawCrystals(ctx, level.crystals, time);
       this._drawPortal(ctx, level.portal, time);
 
-      // Phase 15: Magnetic Guardian Boss
+      // Phase 15: Magnetic Guardian
       this._drawBoss(ctx, level.boss, time);
+
+      // Phase 16: Boss victory energy effect
+      if (level.boss && level.boss.defeated) {
+        this._drawBossVictoryEffect(
+          ctx,
+          level.boss,
+          time
+        );
+      }
 
       this._drawPulses(ctx, pulses);
       this._drawPlayer(ctx, player, time);
@@ -57,9 +77,11 @@ CS.Renderer = {
 
   _drawBackground(ctx, w, h, camera, time, level) {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
+
     sky.addColorStop(0, '#040814');
     sky.addColorStop(0.55, '#09142b');
     sky.addColorStop(1, '#050b18');
+
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
@@ -68,8 +90,10 @@ CS.Renderer = {
 
     for (let band = 0; band < 3; band++) {
       ctx.beginPath();
+
       const baseY = 120 + band * 110;
       const color = band === 1 ? '#a855f7' : '#00f0ff';
+
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.2;
 
@@ -79,8 +103,11 @@ CS.Renderer = {
           time * (0.7 + band * 0.25) + band
         ) * 32;
 
-        if (x === 0) ctx.moveTo(x, baseY + wave);
-        else ctx.lineTo(x, baseY + wave);
+        if (x === 0) {
+          ctx.moveTo(x, baseY + wave);
+        } else {
+          ctx.lineTo(x, baseY + wave);
+        }
       }
 
       ctx.stroke();
@@ -136,9 +163,12 @@ CS.Renderer = {
         (w + 40) + (w + 40)
       ) % (w + 40) - 20;
 
-      const sy = (m.y + Math.sin(time * 1.4 + m.x) * 14 + h) % h;
+      const sy = (
+        m.y + Math.sin(time * 1.4 + m.x) * 14 + h
+      ) % h;
 
       ctx.fillStyle = `rgba(125, 249, 255, ${m.alpha})`;
+
       ctx.beginPath();
       ctx.arc(sx, sy, m.r, 0, Math.PI * 2);
       ctx.fill();
@@ -247,9 +277,7 @@ CS.Renderer = {
       ctx.save();
 
       if (p.kind === 'ice') {
-        const grad = ctx.createLinearGradient(
-          p.x, p.y, p.x, p.y + p.h
-        );
+        const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
 
         grad.addColorStop(0, '#0e4c6b');
         grad.addColorStop(1, '#082036');
@@ -270,11 +298,7 @@ CS.Renderer = {
 
         ctx.beginPath();
 
-        for (
-          let sx = p.x + offset;
-          sx < p.x + p.w - 10;
-          sx += 28
-        ) {
+        for (let sx = p.x + offset; sx < p.x + p.w - 10; sx += 28) {
           ctx.moveTo(sx, p.y + 10);
           ctx.lineTo(sx + 8, p.y + 14);
           ctx.lineTo(sx, p.y + 18);
@@ -287,9 +311,7 @@ CS.Renderer = {
         ctx.strokeRect(p.x, p.y, p.w, p.h);
 
       } else if (p.kind === 'drag') {
-        const grad = ctx.createLinearGradient(
-          p.x, p.y, p.x, p.y + p.h
-        );
+        const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
 
         grad.addColorStop(0, '#3d2210');
         grad.addColorStop(1, '#1a0e07');
@@ -305,11 +327,7 @@ CS.Renderer = {
 
         ctx.fillStyle = 'rgba(255, 184, 77, 0.32)';
 
-        for (
-          let sx = p.x + 8;
-          sx < p.x + p.w - 10;
-          sx += 18
-        ) {
+        for (let sx = p.x + 8; sx < p.x + p.w - 10; sx += 18) {
           ctx.fillRect(sx, p.y + 8, 8, Math.min(10, p.h - 10));
         }
 
@@ -318,9 +336,7 @@ CS.Renderer = {
         ctx.strokeRect(p.x, p.y, p.w, p.h);
 
       } else {
-        const grad = ctx.createLinearGradient(
-          p.x, p.y, p.x, p.y + p.h
-        );
+        const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
 
         grad.addColorStop(0, '#162542');
         grad.addColorStop(1, '#0b1326');
@@ -335,11 +351,7 @@ CS.Renderer = {
         ctx.lineWidth = 1;
         ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
 
-        for (
-          let sx = p.x + 48;
-          sx < p.x + p.w - 12;
-          sx += 48
-        ) {
+        for (let sx = p.x + 48; sx < p.x + p.w - 12; sx += 48) {
           ctx.beginPath();
           ctx.moveTo(sx, p.y + 4);
           ctx.lineTo(sx, p.y + Math.min(p.h - 2, 20));
@@ -516,11 +528,7 @@ CS.Renderer = {
           ? 'rgba(16,245,160,0.28)'
           : 'rgba(255,59,107,0.28)';
 
-        for (
-          let sy = lock.y + 10;
-          sy < lock.y + drawH - 10;
-          sy += 16
-        ) {
+        for (let sy = lock.y + 10; sy < lock.y + drawH - 10; sy += 16) {
           ctx.fillRect(lock.x + 6, sy, lock.w - 12, 6);
         }
 
@@ -821,7 +829,6 @@ CS.Renderer = {
     ctx.restore();
   },
 
-  // Phase 15: Magnetic Guardian Boss Visuals
   _drawBoss(ctx, boss, time) {
     if (!boss) return;
 
@@ -848,7 +855,6 @@ CS.Renderer = {
           ? '#ff3b6b'
           : '#a855f7';
 
-    // Outer magnetic energy field
     ctx.strokeStyle = coreColor;
     ctx.lineWidth = 3;
     ctx.globalAlpha *= pulse;
@@ -867,7 +873,6 @@ CS.Renderer = {
 
     ctx.globalAlpha = defeated ? 0.4 : 1;
 
-    // Guardian body
     const bodyGrad = ctx.createLinearGradient(
       boss.x,
       boss.y,
@@ -885,21 +890,12 @@ CS.Renderer = {
     ctx.shadowColor = coreColor;
     ctx.shadowBlur = 12;
 
-    this._roundRect(
-      ctx,
-      boss.x,
-      boss.y,
-      boss.w,
-      boss.h,
-      16
-    );
-
+    this._roundRect(ctx, boss.x, boss.y, boss.w, boss.h, 16);
     ctx.fill();
     ctx.stroke();
 
     ctx.shadowBlur = 0;
 
-    // Shoulder armor
     ctx.fillStyle = '#334155';
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 2;
@@ -922,7 +918,6 @@ CS.Renderer = {
     ctx.fill();
     ctx.stroke();
 
-    // Magnetic core
     const coreRadius = 15 + Math.sin(time * 7) * 2;
 
     const coreGlow = ctx.createRadialGradient(
@@ -952,13 +947,12 @@ CS.Renderer = {
     ctx.fill();
 
     ctx.shadowBlur = 0;
-
     ctx.fillStyle = '#ffffff';
+
     ctx.beginPath();
     ctx.arc(cx, cy, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Eyes
     ctx.fillStyle = chasing ? '#ff3b6b' : '#00f0ff';
     ctx.shadowColor = ctx.fillStyle;
     ctx.shadowBlur = 12;
@@ -968,37 +962,19 @@ CS.Renderer = {
 
     ctx.shadowBlur = 0;
 
-    // Rotating magnetic rings
     ctx.strokeStyle = coreColor;
     ctx.lineWidth = 2;
 
     ctx.beginPath();
-    ctx.ellipse(
-      cx,
-      cy,
-      34,
-      13,
-      time * 1.8,
-      0,
-      Math.PI * 2
-    );
+    ctx.ellipse(cx, cy, 34, 13, time * 1.8, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.ellipse(
-      cx,
-      cy,
-      13,
-      34,
-      -time * 1.5,
-      0,
-      Math.PI * 2
-    );
+    ctx.ellipse(cx, cy, 13, 34, -time * 1.5, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
 
-    // Boss health bar
     if (!defeated) {
       const barWidth = 120;
       const barHeight = 9;
@@ -1017,7 +993,6 @@ CS.Renderer = {
       ctx.save();
 
       ctx.fillStyle = 'rgba(5, 10, 25, 0.9)';
-
       this._roundRect(
         ctx,
         barX - 3,
@@ -1026,16 +1001,12 @@ CS.Renderer = {
         barHeight + 6,
         5
       );
-
       ctx.fill();
 
       ctx.fillStyle = '#334155';
       ctx.fillRect(barX, barY, barWidth, barHeight);
 
-      ctx.fillStyle = healthRatio <= 0.3
-        ? '#ff3b6b'
-        : '#a855f7';
-
+      ctx.fillStyle = healthRatio <= 0.3 ? '#ff3b6b' : '#a855f7';
       ctx.shadowColor = ctx.fillStyle;
       ctx.shadowBlur = 10;
 
@@ -1047,34 +1018,18 @@ CS.Renderer = {
       );
 
       ctx.shadowBlur = 0;
-
       ctx.font = '700 11px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff';
-
-      ctx.fillText(
-        'MAGNETIC GUARDIAN',
-        cx,
-        barY - 9
-      );
+      ctx.fillText('MAGNETIC GUARDIAN', cx, barY - 9);
 
       ctx.font = '700 9px Consolas, monospace';
       ctx.fillStyle = '#cbd5e1';
-
-      ctx.fillText(
-        `${health} / ${maxHealth}`,
-        cx,
-        barY + 23
-      );
+      ctx.fillText(`${health} / ${maxHealth}`, cx, barY + 23);
 
       if (stunned) {
         ctx.fillStyle = '#00f0ff';
-
-        ctx.fillText(
-          'GUARDIAN STUNNED',
-          cx,
-          boss.y - 47
-        );
+        ctx.fillText('GUARDIAN STUNNED', cx, boss.y - 47);
       }
 
       ctx.restore();
@@ -1087,14 +1042,86 @@ CS.Renderer = {
       ctx.shadowColor = '#10f5a0';
       ctx.shadowBlur = 12;
 
-      ctx.fillText(
-        'GUARDIAN DEFEATED',
-        cx,
-        boss.y - 15
-      );
+      ctx.fillText('GUARDIAN DEFEATED', cx, boss.y - 15);
 
       ctx.restore();
     }
+  },
+
+  // Phase 16: Animated victory energy explosion
+  _drawBossVictoryEffect(ctx, boss, time) {
+    if (!boss) return;
+
+    const cx = boss.x + boss.w / 2;
+    const cy = boss.y + boss.h / 2;
+
+    ctx.save();
+
+    // Expanding energy rings
+    for (let i = 0; i < 3; i++) {
+      const phase = (time * 0.8 + i * 0.33) % 1;
+      const radius = 35 + phase * 105;
+      const alpha = (1 - phase) * 0.7;
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = i % 2 === 0 ? '#10f5a0' : '#00f0ff';
+      ctx.lineWidth = 4 * (1 - phase) + 1;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 18;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Rotating victory energy rays
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = '#10f5a0';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#10f5a0';
+    ctx.shadowBlur = 14;
+
+    for (let i = 0; i < 12; i++) {
+      const angle = time * 0.9 + (i / 12) * Math.PI * 2;
+      const inner = 48;
+      const outer = 75 + Math.sin(time * 5 + i) * 10;
+
+      ctx.beginPath();
+      ctx.moveTo(
+        cx + Math.cos(angle) * inner,
+        cy + Math.sin(angle) * inner
+      );
+
+      ctx.lineTo(
+        cx + Math.cos(angle) * outer,
+        cy + Math.sin(angle) * outer
+      );
+
+      ctx.stroke();
+    }
+
+    // Central victory glow
+    const glow = ctx.createRadialGradient(
+      cx,
+      cy,
+      5,
+      cx,
+      cy,
+      100
+    );
+
+    glow.addColorStop(0, 'rgba(16, 245, 160, 0.30)');
+    glow.addColorStop(0.45, 'rgba(0, 240, 255, 0.13)');
+    glow.addColorStop(1, 'rgba(0, 240, 255, 0)');
+
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = glow;
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 100, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   },
 
   _drawPlayer(ctx, p, time) {
