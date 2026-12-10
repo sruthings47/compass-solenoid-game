@@ -16,6 +16,7 @@ CS.Game = {
 
   time: 0,
   elapsedLevelTime: 0,
+  remainingTime: 0,
   totalTime: 0,
   carriedScore: 0,
   levelScore: 0,
@@ -114,7 +115,12 @@ CS.Game = {
     this.ui.btnNextLevel.addEventListener('click', () => this.proceedNextLevel());
     this.ui.btnReplayLevel.addEventListener('click', () => this.restartCurrentLevel());
     this.ui.btnRetryLevel.addEventListener('click', () => this.restartCurrentLevel());
-    this.ui.btnReturnMenu.addEventListener('click', () => this.returnToMenu());
+
+    // Bind both Main Menu buttons without duplicate-ID problems.
+    document.querySelectorAll('#btnReturnMenu').forEach(btn => {
+      btn.addEventListener('click', () => this.returnToMenu());
+    });
+
     this.ui.btnPlayAgain.addEventListener('click', () => this.startNewGame(0));
     this.ui.btnVictoryMenu.addEventListener('click', () => this.returnToMenu());
   },
@@ -136,7 +142,7 @@ CS.Game = {
       this.keys.jump = true;
     }
 
-    // Dash Ability - press Shift
+    // Dash Ability - Shift
     if (
       (e.code === 'ShiftLeft' || e.code === 'ShiftRight') &&
       !e.repeat &&
@@ -153,25 +159,15 @@ CS.Game = {
       p.vy = 0;
       p.jumpBuffer = 0;
 
-      this._spawnBurst(
-        p.x + p.w / 2,
-        p.y + p.h / 2,
-        '#00f0ff',
-        12,
-        160
-      );
+      this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#00f0ff', 12, 160);
     }
 
-    // Magnetic Pull Ability - press Q
-    if (
-      e.code === 'KeyQ' &&
-      !e.repeat &&
-      this.mode === 'playing'
-    ) {
+    // Magnetic Pull - Q
+    if (e.code === 'KeyQ' && !e.repeat && this.mode === 'playing') {
       this.activateMagneticPull();
     }
 
-    // Magnetic Pulse - press E
+    // Magnetic Pulse - E
     if (e.code === 'KeyE' && !e.repeat && this.mode === 'playing') {
       this.triggerMagneticPulse();
     }
@@ -200,17 +196,24 @@ CS.Game = {
   loadLevel(index, enterPlay = true) {
     this.currentLevelIndex = index;
     const template = CS.Levels[index];
+
     this.level = CS.Entities.cloneLevel(template);
     this.player = CS.Entities.createPlayer(this.level.spawn);
     this.compass = CS.Entities.createCompassState();
 
     this.camera.x = 0;
     this.camera.y = 0;
+
     this.elapsedLevelTime = 0;
+
+    // Phase 12: Initialize countdown from level parTime.
+    this.remainingTime = Math.max(0, this.level.parTime || 60);
+
     this.levelScore = 0;
     this.pulses = [];
     this.particles = [];
     this.floatingTexts = [];
+
     this.keys.left = false;
     this.keys.right = false;
     this.keys.jump = false;
@@ -307,8 +310,19 @@ CS.Game = {
 
     if (this.mode === 'playing') {
       this.elapsedLevelTime += dt;
-      this._update(dt);
+
+      // Phase 12: Countdown timer.
+      this.remainingTime = Math.max(0, this.remainingTime - dt);
+
+      if (this.remainingTime <= 0) {
+        this.remainingTime = 0;
+        this._triggerGameOver('TIME EXPIRED // SECTOR TIMER DEPLETED.');
+      } else {
+        this._update(dt);
+      }
+
       this._updateHUD();
+
     } else if (this.mode === 'menu') {
       this.camera.x = (Math.sin(this.time * 0.25) * 0.5 + 0.5) * 320;
     }
@@ -340,25 +354,13 @@ CS.Game = {
     if (p.coyoteTimer > 0) p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
     if (p.jumpBuffer > 0) p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
 
-    // Dash timers
-    if (p.dashCooldown > 0) {
-      p.dashCooldown = Math.max(0, p.dashCooldown - dt);
-    }
-
-    if (p.dashTimer > 0) {
-      p.dashTimer = Math.max(0, p.dashTimer - dt);
-    }
+    if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+    if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt);
 
     p.isDashing = p.dashTimer > 0;
 
-    // Magnetic Pull timers
-    if (p.magnetPullCooldown > 0) {
-      p.magnetPullCooldown = Math.max(0, p.magnetPullCooldown - dt);
-    }
-
-    if (p.magnetPullTimer > 0) {
-      p.magnetPullTimer = Math.max(0, p.magnetPullTimer - dt);
-    }
+    if (p.magnetPullCooldown > 0) p.magnetPullCooldown = Math.max(0, p.magnetPullCooldown - dt);
+    if (p.magnetPullTimer > 0) p.magnetPullTimer = Math.max(0, p.magnetPullTimer - dt);
 
     p.isMagnetPulling = p.magnetPullTimer > 0;
 
@@ -443,24 +445,16 @@ CS.Game = {
       p.vx = CS.Utils.approach(p.vx, 0, decel * dt);
     }
 
-    // Apply storm force
     if (stormForceX !== 0 && !p.isDashing) {
       p.vx = CS.Utils.clamp(p.vx + stormForceX * dt, -430, 430);
     }
 
-    // Apply magnetic field horizontal force
     if (!p.isDashing) {
-      p.vx = CS.Utils.clamp(
-        p.vx + fieldForceX * dt,
-        -500,
-        500
-      );
+      p.vx = CS.Utils.clamp(p.vx + fieldForceX * dt, -500, 500);
     }
 
     // Wall Jump + Double Jump
     if (!p.isDashing && p.jumpBuffer > 0) {
-
-      // Wall Jump
       if (!p.onGround && p.touchingWall && p.wallSide !== 0) {
         p.vx = -p.wallSide * p.wallJumpPush;
         p.vy = -p.wallJumpLift;
@@ -477,19 +471,9 @@ CS.Game = {
 
         CS.Audio.playJump();
 
-        this._spawnBurst(
-          p.x + p.w / 2,
-          p.y + p.h / 2,
-          '#00f0ff',
-          12,
-          120
-        );
+        this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#00f0ff', 12, 120);
 
-      // Normal Jump + Double Jump
-      } else if (
-        p.coyoteTimer > 0 ||
-        p.jumpsUsed < p.maxJumps
-      ) {
+      } else if (p.coyoteTimer > 0 || p.jumpsUsed < p.maxJumps) {
         p.vy = jumpVel;
         p.onGround = false;
         p.coyoteTimer = 0;
@@ -501,13 +485,7 @@ CS.Game = {
 
         CS.Audio.playJump();
 
-        this._spawnBurst(
-          p.x + p.w / 2,
-          p.y + p.h,
-          '#00f0ff',
-          7,
-          90
-        );
+        this._spawnBurst(p.x + p.w / 2, p.y + p.h, '#00f0ff', 7, 90);
       }
     }
 
@@ -525,15 +503,11 @@ CS.Game = {
     const solids = [];
 
     for (const plat of lvl.platforms) {
-      if (plat.active !== false) {
-        solids.push(plat);
-      }
+      if (plat.active !== false) solids.push(plat);
     }
 
     for (const lock of lvl.locks) {
-      if (!lock.unlocked) {
-        solids.push(lock);
-      }
+      if (!lock.unlocked) solids.push(lock);
     }
 
     // Phase 8: Improved Collision Detection
@@ -545,12 +519,7 @@ CS.Game = {
 
     const steps = Math.max(
       1,
-      Math.ceil(
-        Math.max(
-          Math.abs(totalMoveX),
-          Math.abs(totalMoveY)
-        ) / 8
-      )
+      Math.ceil(Math.max(Math.abs(totalMoveX), Math.abs(totalMoveY)) / 8)
     );
 
     const stepX = totalMoveX / steps;
@@ -562,18 +531,12 @@ CS.Game = {
     let playedLandingSound = false;
 
     for (let i = 0; i < steps; i++) {
-
-      // Horizontal collision
       if (!blockedX && stepX !== 0) {
         p.x += stepX;
 
         const previousX = p.x;
 
-        p.x = CS.Utils.clamp(
-          p.x,
-          0,
-          lvl.worldWidth - p.w
-        );
+        p.x = CS.Utils.clamp(p.x, 0, lvl.worldWidth - p.w);
 
         if (p.x !== previousX) {
           p.vx = 0;
@@ -595,7 +558,6 @@ CS.Game = {
         }
       }
 
-      // Vertical collision
       if (!blockedY && stepY !== 0) {
         p.y += stepY;
 
@@ -604,11 +566,7 @@ CS.Game = {
             if (stepY > 0) {
               p.y = s.y - p.h;
 
-              if (
-                !playedLandingSound &&
-                !wasOnGround &&
-                p.vy > 220
-              ) {
+              if (!playedLandingSound && !wasOnGround && p.vy > 220) {
                 p.squashX = 1.2;
                 p.squashY = 0.82;
                 CS.Audio.playLand();
@@ -635,7 +593,7 @@ CS.Game = {
       }
     }
 
-    // Detect nearby vertical walls for wall jumping
+    // Detect nearby vertical walls
     p.touchingWall = false;
     p.wallSide = 0;
 
@@ -710,7 +668,6 @@ CS.Game = {
       }
     }
 
-    // Phase 9 + Phase 10: Update Magnetic Sentinel enemies
     this._updateEnemies(dt);
 
     // Magnetic Pull: attract nearby crystals
@@ -726,11 +683,7 @@ CS.Game = {
 
       c.magnetized = false;
 
-      if (
-        p.isMagnetPulling &&
-        distance <= p.magnetPullRange &&
-        distance > 1
-      ) {
+      if (p.isMagnetPulling && distance <= p.magnetPullRange && distance > 1) {
         c.magnetized = true;
 
         const pullX = dx / distance;
@@ -754,11 +707,7 @@ CS.Game = {
       c.x += c.vx * dt;
       c.y += c.vy * dt;
 
-      c.pullGlow = CS.Utils.lerp(
-        c.pullGlow || 0,
-        c.magnetized ? 1 : 0,
-        dt * 8
-      );
+      c.pullGlow = CS.Utils.lerp(c.pullGlow || 0, c.magnetized ? 1 : 0, dt * 8);
     }
 
     // Crystal collection
@@ -783,10 +732,7 @@ CS.Game = {
     // Lock open animations
     for (const lock of lvl.locks) {
       if (lock.unlocked && lock.openProgress < 1) {
-        lock.openProgress = Math.min(
-          1,
-          lock.openProgress + dt * 2.6
-        );
+        lock.openProgress = Math.min(1, lock.openProgress + dt * 2.6);
       }
     }
 
@@ -816,9 +762,7 @@ CS.Game = {
       pt.vy *= 0.96;
       pt.life -= dt;
 
-      if (pt.life <= 0) {
-        this.particles.splice(i, 1);
-      }
+      if (pt.life <= 0) this.particles.splice(i, 1);
     }
 
     // Update floating texts
@@ -828,12 +772,9 @@ CS.Game = {
       ft.y -= 28 * dt;
       ft.life -= dt;
 
-      if (ft.life <= 0) {
-        this.floatingTexts.splice(i, 1);
-      }
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
-    // Update Compass Needle
     this._updateCompass(dt);
 
     // Smooth camera tracking
@@ -845,14 +786,9 @@ CS.Game = {
       Math.max(0, lvl.worldWidth - viewW)
     );
 
-    this.camera.x = CS.Utils.lerp(
-      this.camera.x,
-      targetCamX,
-      Math.min(1, dt * 7.5)
-    );
+    this.camera.x = CS.Utils.lerp(this.camera.x, targetCamX, Math.min(1, dt * 7.5));
   },
 
-  // Phase 9 + Phase 10: Magnetic Sentinel Enemy AI
   _updateEnemies(dt) {
     const p = this.player;
     const enemies = this.level.enemies || [];
@@ -863,7 +799,6 @@ CS.Game = {
     for (const enemy of enemies) {
       enemy.animTime = (enemy.animTime || 0) + dt;
 
-      // Phase 10: Stunned enemies cannot move or damage the player
       if (enemy.stunTimer > 0) {
         enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
         enemy.state = 'stunned';
@@ -880,26 +815,17 @@ CS.Game = {
       const dx = playerCenterX - enemyCenterX;
       const dy = playerCenterY - enemyCenterY;
 
-      const horizontalDistance = Math.abs(dx);
-      const verticalDistance = Math.abs(dy);
-
       const canDetect =
-        horizontalDistance <= enemy.detectionRange &&
-        verticalDistance <= 110;
+        Math.abs(dx) <= enemy.detectionRange &&
+        Math.abs(dy) <= 110;
 
-      // Chase the player when detected
       if (canDetect) {
         enemy.state = 'chase';
         enemy.facing = dx >= 0 ? 1 : -1;
-
-        const chaseSpeed = enemy.speed * 1.35;
-
-        enemy.x += enemy.facing * chaseSpeed * dt;
+        enemy.x += enemy.facing * enemy.speed * 1.35 * dt;
 
       } else {
-        // Otherwise patrol between the assigned limits
         enemy.state = 'patrol';
-
         enemy.x += enemy.facing * enemy.speed * dt;
 
         if (enemy.x <= enemy.patrolMin) {
@@ -913,29 +839,14 @@ CS.Game = {
         }
       }
 
-      // Keep the enemy inside its patrol area
-      enemy.x = CS.Utils.clamp(
-        enemy.x,
-        enemy.patrolMin,
-        enemy.patrolMax - enemy.w
-      );
+      enemy.x = CS.Utils.clamp(enemy.x, enemy.patrolMin, enemy.patrolMax - enemy.w);
 
-      // Check contact with the player
-      if (
-        CS.Utils.aabb(p, enemy) &&
-        p.invulnTimer <= 0 &&
-        !p.isDashing
-      ) {
-        this._damagePlayer(
-          1,
-          false,
-          'Shield breached by a Magnetic Sentinel.'
-        );
+      if (CS.Utils.aabb(p, enemy) && p.invulnTimer <= 0 && !p.isDashing) {
+        this._damagePlayer(1, false, 'Shield breached by a Magnetic Sentinel.');
       }
     }
   },
 
-  // Activate Magnetic Pull
   activateMagneticPull() {
     const p = this.player;
 
@@ -948,20 +859,8 @@ CS.Game = {
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
 
-    this._spawnBurst(
-      pcx,
-      pcy,
-      '#a855f7',
-      22,
-      190
-    );
-
-    this._addFloatingText(
-      pcx,
-      p.y - 18,
-      'MAGNETIC PULL!',
-      '#c084fc'
-    );
+    this._spawnBurst(pcx, pcy, '#a855f7', 22, 190);
+    this._addFloatingText(pcx, p.y - 18, 'MAGNETIC PULL!', '#c084fc');
   },
 
   triggerMagneticPulse() {
@@ -990,59 +889,36 @@ CS.Game = {
     this.compass.pulseSpinTimer = 0.75;
     this.compass.angularVel += 26;
 
-    // Suppress nearby declination storms
     for (const s of this.level.storms) {
       const closestX = CS.Utils.clamp(pcx, s.x, s.x + s.w);
       const closestY = CS.Utils.clamp(pcy, s.y, s.y + s.h);
 
       if (CS.Utils.dist(pcx, pcy, closestX, closestY) <= pulseRange) {
         s.suppressedTimer = 2.4;
-
-        this._addFloatingText(
-          pcx,
-          p.y - 16,
-          'STORM SUPPRESSED',
-          '#7df9ff'
-        );
+        this._addFloatingText(pcx, p.y - 16, 'STORM SUPPRESSED', '#7df9ff');
       }
     }
 
-    // Phase 10: Stun nearby Magnetic Sentinel enemies
+    // Phase 10: Stun nearby enemies
     let stunnedAny = false;
 
     for (const enemy of (this.level.enemies || [])) {
       const enemyCenterX = enemy.x + enemy.w / 2;
       const enemyCenterY = enemy.y + enemy.h / 2;
 
-      const distance = CS.Utils.dist(
-        pcx,
-        pcy,
-        enemyCenterX,
-        enemyCenterY
-      );
+      const distance = CS.Utils.dist(pcx, pcy, enemyCenterX, enemyCenterY);
 
       if (distance <= pulseRange) {
         enemy.stunTimer = 2;
         enemy.state = 'stunned';
         stunnedAny = true;
 
-        this._spawnBurst(
-          enemyCenterX,
-          enemyCenterY,
-          '#a855f7',
-          18,
-          150
-        );
+        this._spawnBurst(enemyCenterX, enemyCenterY, '#a855f7', 18, 150);
       }
     }
 
     if (stunnedAny) {
-      this._addFloatingText(
-        pcx,
-        p.y - 38,
-        'SENTINELS STUNNED!',
-        '#c084fc'
-      );
+      this._addFloatingText(pcx, p.y - 38, 'SENTINELS STUNNED!', '#c084fc');
     }
 
     // Energize nearby magnetic nodes
@@ -1060,15 +936,8 @@ CS.Game = {
         CS.Audio.playPinLock();
 
         this._spawnBurst(node.x, node.y, '#10f5a0', 18, 170);
+        this._addFloatingText(node.x, node.y - 24, '+150 NODE CHARGED', '#10f5a0');
 
-        this._addFloatingText(
-          node.x,
-          node.y - 24,
-          '+150 NODE CHARGED',
-          '#10f5a0'
-        );
-
-        // Update linked Pin-Lock
         if (node.lockId) {
           const lock = this.level.locks.find(l => l.id === node.lockId);
 
@@ -1083,25 +952,12 @@ CS.Game = {
 
               CS.Audio.playGateOpen();
 
-              this._spawnBurst(
-                lock.x + lock.w / 2,
-                lock.y + lock.h / 2,
-                '#10f5a0',
-                26,
-                200
-              );
-
-              this._addFloatingText(
-                lock.x + lock.w / 2,
-                lock.y - 68,
-                'PIN-LOCK OPEN!',
-                '#10f5a0'
-              );
+              this._spawnBurst(lock.x + lock.w / 2, lock.y + lock.h / 2, '#10f5a0', 26, 200);
+              this._addFloatingText(lock.x + lock.w / 2, lock.y - 68, 'PIN-LOCK OPEN!', '#10f5a0');
             }
           }
         }
 
-        // Activate linked Mag-Bridge
         if (node.bridgeGroup) {
           for (const plat of this.level.platforms) {
             if (plat.bridgeGroup === node.bridgeGroup) {
@@ -1110,13 +966,7 @@ CS.Game = {
           }
 
           CS.Audio.playGateOpen();
-
-          this._addFloatingText(
-            node.x,
-            node.y - 42,
-            'MAG-BRIDGE ONLINE',
-            '#00f0ff'
-          );
+          this._addFloatingText(node.x, node.y - 42, 'MAG-BRIDGE ONLINE', '#00f0ff');
         }
       }
     }
@@ -1169,44 +1019,28 @@ CS.Game = {
     c.targetLabel = label;
 
     const activeStorm = p.inStorm &&
-      lvl.storms.some(
-        s => CS.Utils.aabb(p, s) && s.suppressedTimer <= 0
-      );
+      lvl.storms.some(s => CS.Utils.aabb(p, s) && s.suppressedTimer <= 0);
 
-    c.interference = CS.Utils.lerp(
-      c.interference,
-      activeStorm ? 1 : 0,
-      dt * 8
-    );
+    c.interference = CS.Utils.lerp(c.interference, activeStorm ? 1 : 0, dt * 8);
 
     if (c.pulseSpinTimer > 0) {
       c.pulseSpinTimer = Math.max(0, c.pulseSpinTimer - dt);
     }
 
-    const desiredAngle = Math.atan2(
-      targetY - pcy,
-      targetX - pcx
-    );
+    const desiredAngle = Math.atan2(targetY - pcy, targetX - pcx);
 
     const jitter = c.interference * (
       Math.sin(this.time * 27) * 0.9 +
       Math.cos(this.time * 19) * 0.55
     );
 
-    const diff = CS.Utils.normalizeAngle(
-      desiredAngle + jitter - c.angle
-    );
+    const diff = CS.Utils.normalizeAngle(desiredAngle + jitter - c.angle);
 
     const stiffness = c.pulseSpinTimer > 0 ? 18 : 42;
     const damping = c.pulseSpinTimer > 0 ? 3.4 : 7.5;
 
-    c.angularVel += (
-      diff * stiffness - c.angularVel * damping
-    ) * dt;
-
-    c.angle = CS.Utils.normalizeAngle(
-      c.angle + c.angularVel * dt
-    );
+    c.angularVel += (diff * stiffness - c.angularVel * damping) * dt;
+    c.angle = CS.Utils.normalizeAngle(c.angle + c.angularVel * dt);
   },
 
   _damagePlayer(amount, respawnToSafe, reason) {
@@ -1225,13 +1059,7 @@ CS.Game = {
 
     CS.Audio.playHit();
 
-    this._spawnBurst(
-      p.x + p.w / 2,
-      p.y + p.h / 2,
-      '#ff3b6b',
-      20,
-      180
-    );
+    this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#ff3b6b', 20, 180);
 
     if (p.shields <= 0) {
       this._triggerGameOver(reason);
@@ -1244,22 +1072,13 @@ CS.Game = {
       p.vx = 0;
       p.vy = 0;
 
-      this._addFloatingText(
-        p.x + p.w / 2,
-        p.y - 12,
-        'SHIELD -1 // RECOVERED',
-        '#ff6b8b'
-      );
+      this._addFloatingText(p.x + p.w / 2, p.y - 12, 'SHIELD -1 // RECOVERED', '#ff6b8b');
+
     } else {
       p.vy = -340;
       p.vx = -p.facing * 180;
 
-      this._addFloatingText(
-        p.x + p.w / 2,
-        p.y - 12,
-        'SHIELD -1',
-        '#ff6b8b'
-      );
+      this._addFloatingText(p.x + p.w / 2, p.y - 12, 'SHIELD -1', '#ff6b8b');
     }
   },
 
@@ -1269,6 +1088,7 @@ CS.Game = {
     const collected = this.level.crystals.filter(c => c.collected).length;
     const total = this.level.crystals.length;
 
+    // Preserve original score bonus calculation.
     const timeBonus = Math.max(
       0,
       Math.round((this.level.parTime - this.elapsedLevelTime) * 15)
@@ -1293,14 +1113,9 @@ CS.Game = {
       this.ui.completeScore.textContent =
         String(this.carriedScore + this.levelScore);
 
-      this.ui.completeCrystals.textContent =
-        `${collected} / ${total}`;
-
-      this.ui.completeTime.textContent =
-        CS.Utils.formatTime(this.elapsedLevelTime);
-
-      this.ui.completeBonus.textContent =
-        `+${totalBonus}`;
+      this.ui.completeCrystals.textContent = `${collected} / ${total}`;
+      this.ui.completeTime.textContent = CS.Utils.formatTime(this.elapsedLevelTime);
+      this.ui.completeBonus.textContent = `+${totalBonus}`;
 
       this.ui.btnNextLevel.textContent =
         `PROCEED TO SECTOR ${this._formatSectorNum(nextLevel.id)}`;
@@ -1314,21 +1129,21 @@ CS.Game = {
 
       this.ui.victoryScore.textContent = String(finalScore);
       this.ui.victoryCrystals.textContent = String(finalCrystals);
-      this.ui.victoryTime.textContent =
-        CS.Utils.formatTime(finalTime);
+      this.ui.victoryTime.textContent = CS.Utils.formatTime(finalTime);
     }
 
     this._syncScreens();
   },
 
   _triggerGameOver(reason) {
+    if (this.mode !== 'playing') return;
+
     this.mode = 'gameOver';
 
     const collected = this.level.crystals.filter(c => c.collected).length;
 
     this.ui.gameOverReason.textContent = reason;
-    this.ui.failSector.textContent =
-      this._formatSectorNum(this.level.id);
+    this.ui.failSector.textContent = this._formatSectorNum(this.level.id);
 
     this.ui.failScore.textContent =
       String(this.carriedScore + this.levelScore);
@@ -1352,22 +1167,17 @@ CS.Game = {
       pips[i].className = 'pip';
 
       if (i < p.shields) {
-        pips[i].classList.add(
-          p.shields === 1 ? 'danger' : 'active'
-        );
+        pips[i].classList.add(p.shields === 1 ? 'danger' : 'active');
       }
     }
 
     // Pulse bar
     const readyPct = 1 - p.pulseCooldown / p.pulseMaxCooldown;
 
-    this.ui.hudPulseFill.style.width =
-      `${Math.round(readyPct * 100)}%`;
+    this.ui.hudPulseFill.style.width = `${Math.round(readyPct * 100)}%`;
 
     this.ui.hudPulseState.textContent =
-      p.pulseCooldown <= 0
-        ? 'READY'
-        : `${p.pulseCooldown.toFixed(1)}s`;
+      p.pulseCooldown <= 0 ? 'READY' : `${p.pulseCooldown.toFixed(1)}s`;
 
     this.ui.hudPulseState.style.color =
       p.pulseCooldown <= 0 ? '#10f5a0' : '#ffb84d';
@@ -1375,20 +1185,22 @@ CS.Game = {
     // Crystals & Score
     const collected = lvl.crystals.filter(c => c.collected).length;
 
-    this.ui.hudCrystals.textContent =
-      `${collected} / ${lvl.crystals.length}`;
+    this.ui.hudCrystals.textContent = `${collected} / ${lvl.crystals.length}`;
 
     this.ui.hudScore.textContent =
       String(this.carriedScore + this.levelScore).padStart(4, '0');
 
-    // Pin-locks & Time
+    // Pin-locks & Countdown Timer
     const unlockedLocks = lvl.locks.filter(l => l.unlocked).length;
 
-    this.ui.hudLocks.textContent =
-      `${unlockedLocks} / ${lvl.locks.length}`;
+    this.ui.hudLocks.textContent = `${unlockedLocks} / ${lvl.locks.length}`;
 
+    // Phase 12: Display remaining countdown time.
     this.ui.hudTime.textContent =
-      CS.Utils.formatTime(this.elapsedLevelTime);
+      `TIME ${CS.Utils.formatTime(this.remainingTime)}`;
+
+    this.ui.hudTime.style.color =
+      this.remainingTime <= 10 ? '#ff3b6b' : '#10f5a0';
 
     // Compass Status
     if (this.compass.pulseSpinTimer > 0.1) {
@@ -1404,9 +1216,7 @@ CS.Game = {
       this.ui.hudCompassStatus.className = 'status-emerald';
 
     } else {
-      this.ui.hudCompassStatus.textContent =
-        `-> ${this.compass.targetLabel}`;
-
+      this.ui.hudCompassStatus.textContent = `-> ${this.compass.targetLabel}`;
       this.ui.hudCompassStatus.className = 'status-gold';
     }
 
@@ -1423,13 +1233,8 @@ CS.Game = {
         s => CS.Utils.aabb(p, s) && s.suppressedTimer > 0
       );
 
-      badge.textContent = suppressed
-        ? 'STORM SUPPRESSED'
-        : 'DECLINATION STORM';
-
-      badge.classList.add(
-        suppressed ? 'ice' : 'storm'
-      );
+      badge.textContent = suppressed ? 'STORM SUPPRESSED' : 'DECLINATION STORM';
+      badge.classList.add(suppressed ? 'ice' : 'storm');
 
     } else if (p.onGround && p.surfaceKind === 'ice') {
       badge.textContent = 'LOW FRICTION (CRYO)';
