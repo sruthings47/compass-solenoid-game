@@ -1,3 +1,4 @@
+
 window.CS = window.CS || {};
 
 CS.Renderer = {
@@ -36,10 +37,7 @@ CS.Renderer = {
 
     this._drawBackground(ctx, width, height, camera, time, level);
 
-    ctx.translate(
-      -Math.round(camera.x),
-      -Math.round(camera.y)
-    );
+    ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
 
     if (level) {
       this._drawHints(ctx, level.hints, time);
@@ -57,13 +55,12 @@ CS.Renderer = {
       // Phase 15: Magnetic Guardian
       this._drawBoss(ctx, level.boss, time);
 
+      // Phase 17: Boss charging warning and energy projectiles
+      this._drawBossAttacks(ctx, level.boss, time);
+
       // Phase 16: Boss victory energy effect
       if (level.boss && level.boss.defeated) {
-        this._drawBossVictoryEffect(
-          ctx,
-          level.boss,
-          time
-        );
+        this._drawBossVictoryEffect(ctx, level.boss, time);
       }
 
       this._drawPulses(ctx, pulses);
@@ -1048,6 +1045,157 @@ CS.Renderer = {
     }
   },
 
+  // Phase 17: Boss charging warning and flying energy projectiles
+  _drawBossAttacks(ctx, boss, time) {
+    if (!boss || boss.defeated) return;
+
+    ctx.save();
+
+    // Charging warning around the boss
+    if (boss.attackWarning && boss.stunTimer <= 0) {
+      const cx = boss.x + boss.w / 2;
+      const cy = boss.y + boss.h / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 18);
+
+      const warningRadius = boss.w * 0.85 + pulse * 12;
+
+      ctx.globalAlpha = 0.45 + pulse * 0.45;
+      ctx.strokeStyle = '#ff3b6b';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -time * 55;
+      ctx.shadowColor = '#ff3b6b';
+      ctx.shadowBlur = 18;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, warningRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.75 + pulse * 0.25;
+
+      ctx.fillStyle = 'rgba(255, 59, 107, 0.14)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, warningRadius * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.font = '800 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ff9ab0';
+      ctx.fillText('ENERGY CHARGING!', cx, boss.y - 57);
+    }
+
+    // Draw active boss projectiles
+    if (Array.isArray(boss.projectiles)) {
+      for (const projectile of boss.projectiles) {
+        if (!projectile) continue;
+
+        const radius = projectile.radius || 13;
+        const x = projectile.x;
+        const y = projectile.y;
+
+        const velocityX = projectile.vx || 0;
+        const velocityY = projectile.vy || 0;
+        const speed = Math.hypot(velocityX, velocityY) || 1;
+
+        const directionX = velocityX / speed;
+        const directionY = velocityY / speed;
+
+        ctx.save();
+
+        // Energy trail
+        const trailLength = 30;
+
+        const trail = ctx.createLinearGradient(
+          x - directionX * trailLength,
+          y - directionY * trailLength,
+          x,
+          y
+        );
+
+        trail.addColorStop(0, 'rgba(255, 59, 107, 0)');
+        trail.addColorStop(1, 'rgba(255, 100, 150, 0.85)');
+
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = radius * 1.5;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = '#ff3b6b';
+        ctx.shadowBlur = 14;
+
+        ctx.beginPath();
+        ctx.moveTo(
+          x - directionX * trailLength,
+          y - directionY * trailLength
+        );
+        ctx.lineTo(x, y);
+        ctx.stroke();
+
+        // Outer projectile glow
+        const glow = ctx.createRadialGradient(
+          x,
+          y,
+          1,
+          x,
+          y,
+          radius * 2.2
+        );
+
+        glow.addColorStop(0, '#ffffff');
+        glow.addColorStop(0.25, '#ffb3c7');
+        glow.addColorStop(0.6, '#ff3b6b');
+        glow.addColorStop(1, 'rgba(255, 59, 107, 0)');
+
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y, radius * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bright energy core
+        ctx.fillStyle = '#ff668c';
+        ctx.shadowColor = '#ff3b6b';
+        ctx.shadowBlur = 20;
+
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowBlur = 8;
+
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(3, radius * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating energy sparks
+        ctx.strokeStyle = '#ffd1dc';
+        ctx.lineWidth = 1.5;
+        ctx.shadowBlur = 8;
+
+        const rotation = time * 8 + x * 0.01;
+
+        for (let i = 0; i < 3; i++) {
+          const angle = rotation + i * (Math.PI * 2 / 3);
+
+          ctx.beginPath();
+          ctx.moveTo(
+            x + Math.cos(angle) * radius * 1.2,
+            y + Math.sin(angle) * radius * 1.2
+          );
+          ctx.lineTo(
+            x + Math.cos(angle) * radius * 1.8,
+            y + Math.sin(angle) * radius * 1.8
+          );
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  },
+
   // Phase 16: Animated victory energy explosion
   _drawBossVictoryEffect(ctx, boss, time) {
     if (!boss) return;
@@ -1057,7 +1205,6 @@ CS.Renderer = {
 
     ctx.save();
 
-    // Expanding energy rings
     for (let i = 0; i < 3; i++) {
       const phase = (time * 0.8 + i * 0.33) % 1;
       const radius = 35 + phase * 105;
@@ -1074,7 +1221,6 @@ CS.Renderer = {
       ctx.stroke();
     }
 
-    // Rotating victory energy rays
     ctx.globalAlpha = 0.75;
     ctx.strokeStyle = '#10f5a0';
     ctx.lineWidth = 2;
@@ -1100,15 +1246,7 @@ CS.Renderer = {
       ctx.stroke();
     }
 
-    // Central victory glow
-    const glow = ctx.createRadialGradient(
-      cx,
-      cy,
-      5,
-      cx,
-      cy,
-      100
-    );
+    const glow = ctx.createRadialGradient(cx, cy, 5, cx, cy, 100);
 
     glow.addColorStop(0, 'rgba(16, 245, 160, 0.30)');
     glow.addColorStop(0.45, 'rgba(0, 240, 255, 0.13)');
