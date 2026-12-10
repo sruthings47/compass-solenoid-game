@@ -22,6 +22,8 @@ CS.Game = {
   levelScore: 0,
   totalCrystalsCollected: 0,
 
+  activeCheckpointId: null,
+
   pulses: [],
   particles: [],
   floatingTexts: [],
@@ -116,7 +118,6 @@ CS.Game = {
     this.ui.btnReplayLevel.addEventListener('click', () => this.restartCurrentLevel());
     this.ui.btnRetryLevel.addEventListener('click', () => this.restartCurrentLevel());
 
-    // Bind both Main Menu buttons without duplicate-ID problems.
     document.querySelectorAll('#btnReturnMenu').forEach(btn => {
       btn.addEventListener('click', () => this.returnToMenu());
     });
@@ -142,7 +143,6 @@ CS.Game = {
       this.keys.jump = true;
     }
 
-    // Dash Ability - Shift
     if (
       (e.code === 'ShiftLeft' || e.code === 'ShiftRight') &&
       !e.repeat &&
@@ -162,12 +162,10 @@ CS.Game = {
       this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#00f0ff', 12, 160);
     }
 
-    // Magnetic Pull - Q
     if (e.code === 'KeyQ' && !e.repeat && this.mode === 'playing') {
       this.activateMagneticPull();
     }
 
-    // Magnetic Pulse - E
     if (e.code === 'KeyE' && !e.repeat && this.mode === 'playing') {
       this.triggerMagneticPulse();
     }
@@ -205,11 +203,11 @@ CS.Game = {
     this.camera.y = 0;
 
     this.elapsedLevelTime = 0;
-
-    // Phase 12: Initialize countdown from level parTime.
     this.remainingTime = Math.max(0, this.level.parTime || 60);
 
     this.levelScore = 0;
+    this.activeCheckpointId = null;
+
     this.pulses = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -310,8 +308,6 @@ CS.Game = {
 
     if (this.mode === 'playing') {
       this.elapsedLevelTime += dt;
-
-      // Phase 12: Countdown timer.
       this.remainingTime = Math.max(0, this.remainingTime - dt);
 
       if (this.remainingTime <= 0) {
@@ -348,7 +344,6 @@ CS.Game = {
     const p = this.player;
     const lvl = this.level;
 
-    // Timers
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.pulseCooldown > 0) p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
     if (p.coyoteTimer > 0) p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
@@ -387,7 +382,7 @@ CS.Game = {
       }
     }
 
-    // Phase 7: Magnetic Field Zones
+    // Magnetic Field Zones
     p.inMagneticField = false;
     p.magneticFieldLabel = '';
 
@@ -499,7 +494,7 @@ CS.Game = {
       p.vy = Math.min(p.vy, 900);
     }
 
-    // Gather solid colliders
+    // Solid colliders
     const solids = [];
 
     for (const plat of lvl.platforms) {
@@ -510,7 +505,7 @@ CS.Game = {
       if (!lock.unlocked) solids.push(lock);
     }
 
-    // Phase 8: Improved Collision Detection
+    // Improved Collision Detection
     const wasOnGround = p.onGround;
     p.onGround = false;
 
@@ -535,7 +530,6 @@ CS.Game = {
         p.x += stepX;
 
         const previousX = p.x;
-
         p.x = CS.Utils.clamp(p.x, 0, lvl.worldWidth - p.w);
 
         if (p.x !== previousX) {
@@ -649,10 +643,15 @@ CS.Game = {
       }
     }
 
+    // Phase 14: Checkpoint activation
+    this._updateCheckpoints();
+
     // Abyss fall check
     if (p.y > lvl.worldHeight + 50) {
       this._damagePlayer(1, true, 'Fell into unshielded solenoid abyss.');
     }
+
+    if (this.mode !== 'playing') return;
 
     // Hazard collisions
     for (const h of lvl.hazards) {
@@ -665,10 +664,13 @@ CS.Game = {
 
       if (CS.Utils.aabb(p, hurtBox)) {
         this._damagePlayer(1, false, 'Shield breached by plasma discharge spikes.');
+        if (this.mode !== 'playing') return;
       }
     }
 
     this._updateEnemies(dt);
+
+    if (this.mode !== 'playing') return;
 
     // Magnetic Pull: attract nearby crystals
     const pcx = p.x + p.w / 2;
@@ -789,6 +791,124 @@ CS.Game = {
     this.camera.x = CS.Utils.lerp(this.camera.x, targetCamX, Math.min(1, dt * 7.5));
   },
 
+  // Phase 14: Activate checkpoints when the player touches them.
+  _updateCheckpoints() {
+    const p = this.player;
+    const checkpoints = this.level.checkpoints || [];
+
+    for (const checkpoint of checkpoints) {
+      const triggerArea = {
+        x: checkpoint.x - 8,
+        y: checkpoint.y - 8,
+        w: 48,
+        h: 60
+      };
+
+      if (
+        !checkpoint.active &&
+        CS.Utils.aabb(p, triggerArea)
+      ) {
+        for (const other of checkpoints) {
+          other.active = false;
+        }
+
+        checkpoint.active = true;
+        this.activeCheckpointId = checkpoint.id;
+
+        p.lastSafeX = checkpoint.x;
+        p.lastSafeY = checkpoint.y;
+
+        CS.Audio.playPinLock();
+
+        this._spawnBurst(
+          checkpoint.x + 15,
+          checkpoint.y + 22,
+          '#10f5a0',
+          24,
+          160
+        );
+
+        this._addFloatingText(
+          checkpoint.x + 15,
+          checkpoint.y - 20,
+          'CHECKPOINT ACTIVATED!',
+          '#10f5a0'
+        );
+      }
+    }
+  },
+
+  // Phase 14: Respawn at the latest activated checkpoint.
+  _respawnAtCheckpoint(reason) {
+    const p = this.player;
+    const checkpoints = this.level.checkpoints || [];
+
+    const checkpoint = checkpoints.find(
+      cp => cp.id === this.activeCheckpointId
+    );
+
+    if (!checkpoint) {
+      this._triggerGameOver(reason);
+      return;
+    }
+
+    p.x = checkpoint.x;
+    p.y = checkpoint.y;
+
+    p.vx = 0;
+    p.vy = 0;
+
+    p.shields = p.maxShields || 3;
+    p.invulnTimer = 2.2;
+
+    p.isDashing = false;
+    p.dashTimer = 0;
+    p.dashCooldown = 0;
+
+    p.isMagnetPulling = false;
+    p.magnetPullTimer = 0;
+
+    p.jumpBuffer = 0;
+    p.jumpsUsed = 0;
+    p.coyoteTimer = 0;
+    p.touchingWall = false;
+    p.wallSide = 0;
+    p.onGround = false;
+    p.surfaceKind = 'normal';
+
+    p.lastSafeX = checkpoint.x;
+    p.lastSafeY = checkpoint.y;
+
+    this.keys.left = false;
+    this.keys.right = false;
+    this.keys.jump = false;
+
+    this.pulses = [];
+
+    this._spawnBurst(
+      checkpoint.x + p.w / 2,
+      checkpoint.y + p.h / 2,
+      '#10f5a0',
+      30,
+      220
+    );
+
+    this._addFloatingText(
+      checkpoint.x + p.w / 2,
+      checkpoint.y - 24,
+      'CHECKPOINT RESPAWN!',
+      '#10f5a0'
+    );
+
+    this.camera.x = CS.Utils.clamp(
+      checkpoint.x - this.canvas.width * 0.38,
+      0,
+      Math.max(0, this.level.worldWidth - this.canvas.width)
+    );
+
+    this._updateHUD();
+  },
+
   _updateEnemies(dt) {
     const p = this.player;
     const enemies = this.level.enemies || [];
@@ -843,6 +963,8 @@ CS.Game = {
 
       if (CS.Utils.aabb(p, enemy) && p.invulnTimer <= 0 && !p.isDashing) {
         this._damagePlayer(1, false, 'Shield breached by a Magnetic Sentinel.');
+
+        if (this.mode !== 'playing') return;
       }
     }
   },
@@ -899,7 +1021,7 @@ CS.Game = {
       }
     }
 
-    // Phase 10: Stun nearby enemies
+    // Stun nearby enemies.
     let stunnedAny = false;
 
     for (const enemy of (this.level.enemies || [])) {
@@ -921,7 +1043,7 @@ CS.Game = {
       this._addFloatingText(pcx, p.y - 38, 'SENTINELS STUNNED!', '#c084fc');
     }
 
-    // Energize nearby magnetic nodes
+    // Energize nearby magnetic nodes.
     let activatedAny = false;
 
     for (const node of this.level.nodes) {
@@ -1062,7 +1184,8 @@ CS.Game = {
     this._spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#ff3b6b', 20, 180);
 
     if (p.shields <= 0) {
-      this._triggerGameOver(reason);
+      // Phase 14: Use the active checkpoint instead of game over.
+      this._respawnAtCheckpoint(reason);
       return;
     }
 
@@ -1088,7 +1211,6 @@ CS.Game = {
     const collected = this.level.crystals.filter(c => c.collected).length;
     const total = this.level.crystals.length;
 
-    // Preserve original score bonus calculation.
     const timeBonus = Math.max(
       0,
       Math.round((this.level.parTime - this.elapsedLevelTime) * 15)
@@ -1182,7 +1304,7 @@ CS.Game = {
     this.ui.hudPulseState.style.color =
       p.pulseCooldown <= 0 ? '#10f5a0' : '#ffb84d';
 
-    // Crystals & Score
+    // Crystals and Score
     const collected = lvl.crystals.filter(c => c.collected).length;
 
     this.ui.hudCrystals.textContent = `${collected} / ${lvl.crystals.length}`;
@@ -1190,12 +1312,11 @@ CS.Game = {
     this.ui.hudScore.textContent =
       String(this.carriedScore + this.levelScore).padStart(4, '0');
 
-    // Pin-locks & Countdown Timer
+    // Pin-locks and Countdown Timer
     const unlockedLocks = lvl.locks.filter(l => l.unlocked).length;
 
     this.ui.hudLocks.textContent = `${unlockedLocks} / ${lvl.locks.length}`;
 
-    // Phase 12: Display remaining countdown time.
     this.ui.hudTime.textContent =
       `TIME ${CS.Utils.formatTime(this.remainingTime)}`;
 

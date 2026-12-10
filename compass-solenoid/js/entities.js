@@ -79,6 +79,13 @@ CS.Entities = {
 
       hints: (template.hints || []).map(h => ({ ...h })),
 
+      // Phase 14: Checkpoint data
+      checkpoints: (template.checkpoints || []).map((checkpoint, idx) => ({
+        ...checkpoint,
+        id: checkpoint.id || `CHECKPOINT_${idx + 1}`,
+        active: false
+      })),
+
       platforms: template.platforms.map(p => ({
         ...p,
         active: p.kind === 'bridge' ? Boolean(p.startActive) : true
@@ -133,8 +140,6 @@ CS.Entities = {
         facing: e.facing || 1,
         state: 'patrol',
         animTime: 0,
-
-        // Phase 10: Magnetic Pulse stun timer
         stunTimer: 0
       })),
 
@@ -147,3 +152,4 @@ CS.Entities = {
     };
   }
 };
+

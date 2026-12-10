@@ -9,6 +9,11 @@ CS.Levels = [
     worldWidth: 2520,
     worldHeight: 620,
     spawn: { x: 70, y: 470 },
+
+    checkpoints: [
+      { id: 'CP_1', x: 900, y: 476, label: 'FLUX CHECKPOINT' }
+    ],
+
     parTime: 65,
     hints: [
       { x: 165, y: 390, text: 'MOVE: [A/D] or [←/→]  •  JUMP: [SPACE]' },
@@ -94,6 +99,11 @@ CS.Levels = [
     worldWidth: 3320,
     worldHeight: 620,
     spawn: { x: 60, y: 470 },
+
+    checkpoints: [
+      { id: 'CP_2', x: 2500, y: 456, label: 'CORE CHECKPOINT' }
+    ],
+
     parTime: 110,
     hints: [
       { x: 480, y: 425, text: 'CRYO-FLUX ZONE: LOW FRICTION SLIDE' },
